@@ -9,6 +9,9 @@ Fala com você, entende o que você diz, conversa com a IA da Anthropic e cuida 
 
 `Python 3.12` · `PySide6 / Qt Quick 3D` · `Windows` · `Voz local (Whisper + Kokoro)`
 
+[![Baixar para Windows](https://img.shields.io/badge/%E2%AC%87%20Baixar%20para%20Windows-Jarvis--Setup.exe-2ea44f?style=for-the-badge)](https://github.com/Gabrielhanel/jarvis/releases/latest)
+[![Última versão](https://img.shields.io/github/v/release/Gabrielhanel/jarvis?label=vers%C3%A3o&style=for-the-badge)](https://github.com/Gabrielhanel/jarvis/releases/latest)
+
 </div>
 
 ---
@@ -71,9 +74,28 @@ Também dá para falar: *"Jarvis, pare"*, *"Jarvis, silêncio"*.
 - `.env`, banco de dados, configurações e modelos **nunca vão para o Git** (estão no `.gitignore`).
 - O app instalado começa no modo **LOCAL**; trocar para outro modo é decisão sua.
 
-## Instalador para Windows
+## Instalar sem Python (instalador)
 
-O repositório inclui os scripts para gerar um instalador (`packaging\build.cmd`: PyInstaller + Inno Setup, em português). Os instaladores prontos não ficam no Git; veja `packaging/LEIA-ME.md`.
+1. Baixe o `Jarvis-Setup.exe` na [última Release](https://github.com/Gabrielhanel/jarvis/releases/latest) (junto vem o `Jarvis-Setup.exe.sha256`, para conferir o arquivo) e rode. Não precisa de administrador.
+   Para conferir: `certutil -hashfile Jarvis-Setup.exe SHA256` e compare com o conteúdo do `.sha256`.
+2. O Windows pode avisar (SmartScreen), porque o instalador ainda não tem assinatura digital: **Mais informações → Executar assim mesmo**.
+3. Abra o Jarvis. Na primeira vez ele começa no modo **LOCAL**; coloque a sua chave da Anthropic em **⚙ Configurações** para conversar com a IA.
+
+**E a voz?** Os modelos de voz são grandes (~1,8 GB) e **não vêm no instalador**. Sem eles o Jarvis funciona digitando, e o app mostra um aviso com dois botões:
+
+- **Escolher pasta dos modelos**: aponta para uma pasta que você já tem (nada é copiado);
+- **Copiar para a pasta do Jarvis**: copia os modelos para `%APPDATA%\Jarvis\models`.
+
+Se ainda não tem os modelos, baixe uma vez (o instalador nunca baixa nada sozinho):
+
+| Modelo | Onde baixar | Pasta de destino |
+|---|---|---|
+| Reconhecimento de fala (Whisper medium, ~1,5 GB) | [Systran/faster-whisper-medium](https://huggingface.co/Systran/faster-whisper-medium) (todos os arquivos) | `models\faster-whisper-medium\` |
+| Voz do Jarvis (Kokoro, ~310 MB) | [kokoro-v1.0.onnx e voices-v1.0.bin](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) | `models\kokoro\` |
+
+Quem tem o Python pode usar os scripts `scripts/download_model.py` e `scripts/download_tts_model.py`, que fazem isso sozinhos. Para atualizar o Jarvis, rode o instalador novo por cima: seus dados, chave e modelos são mantidos (o desinstalador também não os apaga).
+
+Para gerar o instalador você mesmo: `packaging\build.cmd` (veja `packaging/LEIA-ME.md`).
 
 ## Documentação
 
