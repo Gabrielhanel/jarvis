@@ -30,12 +30,12 @@ class _NativeFilter(QAbstractNativeEventFilter):
 
 
 class HotkeyBridge(QObject):
-    def __init__(self, window, service: HotkeyService, voice=None, tts=None, ai_busy=lambda: False) -> None:
+    def __init__(self, window, service: HotkeyService, voice=None, tts=None, ai_busy=lambda: False, action=None) -> None:
         super().__init__(window)
         self._window, self.service, self._voice, self._tts, self._ai_busy = window, service, voice, tts, ai_busy
         self._local: QShortcut | None = None
         self._filter = None
-        service._on_trigger = self.trigger  # o serviço só sabe "foi acionado"; o que fazer é daqui
+        service._on_trigger = action or self.trigger  # o serviço só sabe "foi acionado"; o que fazer é daqui
         if service.supported and hasattr(service.backend, "handle_native_message"):
             self._filter = _NativeFilter(service.backend)
             QApplication.instance().installNativeEventFilter(self._filter)
@@ -79,7 +79,7 @@ class HotkeyBridge(QObject):
         if speaking:
             return  # não interrompe a fala
         try:
-            if self._voice.current_state().name == "WAITING_WAKEWORD":  # só se está livre, esperando a palavra de ativação
+            if self._voice.current_state.name == "WAITING_WAKEWORD":  # só se está livre, esperando a palavra de ativação
                 self._voice.trigger_manual()
         except Exception:  # noqa: BLE001
             log.exception("[HOTKEY] não consegui iniciar a escuta")

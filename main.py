@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 from app.core.actions import ActionKind
 from app.core.capabilities import Capability, CapabilityRegistry
 from app.core.config import Config
+from app.core.logging_setup import setup_logging
 from app.database import Database, DatabaseError
 from app.database.repositories import ConversationRepository, MemoryRepository
 from app.integrations.cache import IntegrationCache
@@ -30,7 +31,6 @@ from app.services.integration_service import IntegrationService
 from app.services.memory_service import MemoryService
 from app.services.tts_service import TTSService
 from app.services.voice_service import VoiceService
-from app.ui.demo import install_demo
 from app.ui.assistant_bridge import AssistantBridge
 from app.ui.components import MessageRole
 from app.ui.conversation_controller import ConversationController
@@ -43,6 +43,11 @@ from app.ui.integrations_bridge import IntegrationsBridge
 from app.ui.main_window import MainWindow
 from app.services.system_backend import SystemBackend
 from app.ui.speech_bridge import SpeechBridge
+from app.ui.icon import app_icon
+from app.ui.key_manager import KeyManager
+from app.ui.models_setup import ModelsSetup
+from app.ui.tray import TrayController
+from app.ui.styles.theme import build_palette
 from app.ui.voice_bridge import VoiceBridge
 
 log = logging.getLogger("jarvis")
@@ -71,14 +76,26 @@ def open_persistence(config: Config, restore_last: bool = True):
 
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    config = Config.load()
+    config = Config()
+    setup_logging(config.data_dir / "logs")  # antes de ler o arquivo: avisos da leitura também vão para o log
+    config.reload()
     settings = SettingsService(config)  # preferências validadas (mesmo settings.json de sempre)
     settings.sanitize()  # valor salvo inválido -> padrão seguro, registrado sem expor o valor
     database, history, memory, persistence_problem = open_persistence(config, settings.value("history.restore_on_start"))
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")  # mesmo visual em qualquer sistema; respeita a paleta abaixo
+    app.setPalette(build_palette(config.get("ui.accent")))  # base escura para os widgets que o QSS não cobre (diálogos de configurações etc.)
 
+    icon = app_icon()
+    app.setWindowIcon(icon)
+    if sys.platform == "win32":  # sem isto a barra de tarefas agrupa o Jarvis com o Python e mostra o ícone dele
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Jarvis.Assistente")
+        except (AttributeError, OSError):
+            pass
     window = MainWindow(config)
+    window.setWindowIcon(icon)
     window.set_sidebar_visible(settings.value("ui.sidebar_visible"))
     restored = 0
     if history is not None and history.active_id is not None:
@@ -87,7 +104,8 @@ def main() -> int:
         except DatabaseError as exc:
             log.error("[HIST] Não consegui carregar o histórico: %s", exc)
             persistence_problem = f"Não consegui carregar o histórico: {exc}"
-    install_demo(window, show_hint=restored == 0)  # provisório da Etapa 2: só visual, nunca gravado
+    if config.load_warning:
+        window.add_message(MessageRole.SYSTEM, config.load_warning)
     if persistence_problem:
         window.add_message(MessageRole.SYSTEM, persistence_problem)
         window.set_status_message("Banco indisponível")
@@ -133,11 +151,15 @@ def main() -> int:
     if history is not None:
         ConversationController(window, window.sidebar, history, assistant, assistant_bridge, config.memory_config().restore_messages)
     else:
-        window.sidebar.setVisible(False)  # sem banco não há histórico para listar
+        window.set_sidebar_visible(False)  # sem banco não há histórico para listar
 
     # --- atalho global, janelas de configuração e aplicação das preferências ao vivo ---
     hotkey_service = HotkeyService(detect_backend(), lambda: None)
     hotkey_bridge = HotkeyBridge(window, hotkey_service, voice, tts, ai_busy=lambda: bool(getattr(window, "ai_busy", False)))
+    mute_service = HotkeyService(detect_backend(0x4A4D), lambda: None)
+    mute_bridge = HotkeyBridge(window, mute_service, action=voice.toggle_mute)
+    apply_hotkeys = lambda: (hotkey_bridge.apply(settings.value("shortcut.enabled"), settings.value("shortcut.combo")),  # noqa: E731
+                             mute_bridge.apply(settings.value("shortcut.enabled") and voice.config.enabled, settings.value("shortcut.mute_combo")))
     dialogs: dict[str, object] = {}
 
     def show(name, factory):
@@ -164,7 +186,7 @@ def main() -> int:
         show("metrics", lambda: MetricsDialog(metrics, settings.value("metrics.default_period"), window))
 
     def open_settings():
-        show("settings", lambda: SettingsDialog(settings, window, ai_configured=lambda: ai.is_configured, hotkey_status=hotkey_bridge.status_text, integrations=integrations,
+        show("settings", lambda: SettingsDialog(settings, window, ai_configured=lambda: ai.is_configured, hotkey_status=hotkey_bridge.status_text, key_manager=KeyManager(config), integrations=integrations,
                                                 openers={"routines": open_routines, "metrics": open_metrics, **({"panels": integrations_bridge._show_panels} if integrations_bridge else {})}))
 
     window.settings_clicked.connect(open_settings)
@@ -180,11 +202,26 @@ def main() -> int:
     settings.subscribe("ai.speak_responses", lambda _k, v: assistant_bridge.set_speak(v))
     settings.subscribe("tts.volume", lambda _k, v: tts.set_volume(v))
     settings.subscribe("tts.rate", lambda _k, v: tts.set_rate(v))
-    settings.subscribe("shortcut.", lambda _k, _v: hotkey_bridge.apply(settings.value("shortcut.enabled"), settings.value("shortcut.combo")))
+    settings.subscribe("shortcut.", lambda _k, _v: apply_hotkeys())
     settings.subscribe("ui.sidebar_visible", lambda _k, v: window.set_sidebar_visible(v))
+    ModelsSetup(window, config)
+    tray = TrayController(window, icon, voice)
+    apply_tray = lambda: tray.apply(settings.value("ui.tray_icon"), settings.value("ui.close_to_tray"))  # noqa: E731
+    settings.subscribe("ui.tray_icon", lambda _k, _v: apply_tray())
+    settings.subscribe("ui.close_to_tray", lambda _k, _v: apply_tray())
+    app.aboutToQuit.connect(tray.shutdown)
+    settings.subscribe("ui.focus_mode", lambda _k, v: window.set_focus_mode(v))
+    window.focus_mode_changed.connect(lambda v: settings.set("ui.focus_mode", v))  # a escolha é lembrada
+    window.ui_mode_changed.connect(lambda m: settings.set("ui.layout", m))
+    window.drawer_changed.connect(lambda v: settings.set("ui.chat_drawer", v))
+    settings.subscribe("ui.layout", lambda _k, v: window.set_ui_mode(v))
+    settings.subscribe("ui.chat_drawer", lambda _k, v: window.set_drawer_open(v))
+    settings.subscribe("ui.avatar", lambda _k, v: window.orb.set_style(v))
+    settings.subscribe("ui.idle_", lambda _k, _v: window.orb.set_idle_timings(settings.value("ui.idle_dim_s"), settings.value("ui.idle_sleep_s")))
     assistant.restore_context()  # contexto reconstruído do banco; nenhuma chamada à IA
     # Ordem de encerramento: primeiro os serviços (que podem gravar), por último o banco.
     app.aboutToQuit.connect(hotkey_bridge.shutdown)  # libera o atalho global primeiro
+    app.aboutToQuit.connect(mute_bridge.shutdown)
     app.aboutToQuit.connect(assistant.shutdown)
     if integration_service is not None:
         app.aboutToQuit.connect(integration_service.shutdown)
@@ -196,10 +233,18 @@ def main() -> int:
     if not ai.is_configured:
         window.add_message(MessageRole.SYSTEM, "A IA ainda não está configurada: defina ANTHROPIC_API_KEY no arquivo .env "
                                                "(veja .env.example). Comandos locais, memória e voz continuam disponíveis.")
+    window.set_drawer_open(settings.value("ui.chat_drawer"))
+    first = settings.value("ui.layout") if settings.value("ui.start_layout") == "last" else settings.value("ui.start_layout")
+    if settings.value("ui.start_in_focus") or (first == "A" and settings.value("ui.focus_mode")):  # opções antigas continuam valendo
+        first = "E"
+    window.set_ui_mode(first)
+    apply_tray()
     window.show()
-    hk = hotkey_bridge.apply(settings.value("shortcut.enabled"), settings.value("shortcut.combo"))
+    hk, mute_hk = apply_hotkeys()
     if settings.value("shortcut.enabled") and hk.state is not HotkeyState.ACTIVE:
         window.set_status_message(hotkey_bridge.status_text())  # dito com honestidade; o resto do Jarvis segue normal
+    elif settings.value("shortcut.enabled") and voice.config.enabled and mute_hk.state is not HotkeyState.ACTIVE:
+        window.set_status_message("Atalho do mudo: " + mute_bridge.status_text())
     if integration_service is not None:
         integration_service.start()  # primeira atualização só depois da janela abrir; a interface nunca espera a rede
         QTimer.singleShot(8000, integration_service.maybe_auto_morning)  # só age se o usuário ligou o resumo automático

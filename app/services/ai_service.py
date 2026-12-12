@@ -58,8 +58,8 @@ class AIService:
             raise AIError("config", problem)
         key = self._key()
         if not key:
-            raise AIError("no_key", "A chave da Anthropic não está configurada. Defina ANTHROPIC_API_KEY no arquivo .env "
-                                    "(veja .env.example) e tente de novo.")
+            raise AIError("no_key", "A chave da Anthropic não está configurada. Cole a chave em ⚙ Configurações › "
+                                    "Assistente e IA (ou defina ANTHROPIC_API_KEY no arquivo .env) e tente de novo.")
         try:
             import anthropic
         except ImportError as exc:
@@ -108,7 +108,7 @@ class AIService:
         if isinstance(exc, anthropic.APIConnectionError):
             return AIError("network", "Sem conexão com a IA no momento. Os recursos locais continuam funcionando.", retryable=True)
         if isinstance(exc, anthropic.AuthenticationError):
-            return AIError("auth", "A API recusou a chave. Verifique a ANTHROPIC_API_KEY no arquivo .env.")
+            return AIError("auth", "A API recusou a chave. Confira a chave em ⚙ Configurações (ou ANTHROPIC_API_KEY no .env).")
         if isinstance(exc, anthropic.PermissionDeniedError):
             return AIError("permission", "A chave não tem permissão para usar este modelo ou recurso.")
         if isinstance(exc, anthropic.NotFoundError):

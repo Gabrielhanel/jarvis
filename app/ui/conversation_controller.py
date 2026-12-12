@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QTimer
 
 from app.database.database import DatabaseError
 from app.ui.history_restore import restore_history
@@ -24,7 +24,17 @@ class ConversationController(QObject):
         panel.selected.connect(self.select)
         panel.rename_requested.connect(self.rename)
         panel.delete_requested.connect(self.delete)
+        self._timer = QTimer(self)  # junta vários eventos seguidos numa só atualização da lista
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.refresh)
+        for name in ("processing_started", "response_ready", "failed", "action_result"):  # a contagem de mensagens muda por aqui
+            signal = getattr(assistant, name, None)
+            if signal is not None:
+                signal.connect(self._schedule_refresh)
         self.refresh()
+
+    def _schedule_refresh(self, *_args) -> None:
+        self._timer.start(250)  # dá tempo de o assistente gravar a mensagem no banco
 
     def refresh(self) -> None:
         try:

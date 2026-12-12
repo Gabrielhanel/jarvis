@@ -8,16 +8,21 @@ __pycache__/
 data/*.db
 data/*.db-*
 data/settings.json
+data/settings.json.*
+data/settings.corrompido-*
 data/actions.json
 
 # Build / empacotamento futuro
 build/
 dist/
 *.spec
+!packaging/jarvis.spec
 
-# Temporários e editores
+# TemporÃ¡rios e editores
 *.tmp
 *.log
+*.log.*
+data/logs/
 .DS_Store
 Thumbs.db
 .idea/
@@ -26,3 +31,11 @@ Thumbs.db
 # Modelos de voz (grandes): baixe com scripts/download_model.py
 assets/models/*
 !assets/models/.gitkeep
+
+# Instalador e ferramentas de build (binarios grandes: publique como Release, nao no Git)
+build_tmp/
+releases/
+tools/
+*.exe
+data/api_key.dpapi
+.claude/

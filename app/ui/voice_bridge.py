@@ -33,6 +33,21 @@ class VoiceBridge(QObject):
         voice.transcription_error.connect(self._on_transcription_error)
         voice.text_recognized.connect(self._on_text)
         window.microphone_clicked.connect(voice.trigger_manual)  # botão Microfone = escuta manual (teste)
+        voice.muted_changed.connect(self._on_muted)
+        voice.heard.connect(self._on_heard)
+        voice.microphone_silent.connect(self._on_silent)
+        window.mute_clicked.connect(voice.toggle_mute)
+        window.input_bar.set_muted(voice.muted, available=voice.config.enabled)
+        window.set_mic_muted(voice.muted)
+
+    @Slot(bool)
+    def _on_muted(self, muted: bool) -> None:
+        self._window.input_bar.set_muted(muted)
+        self._window.set_mic_muted(muted)
+        if muted:
+            self._window.set_status_message("Microfone mudo: o Jarvis não está ouvindo.")
+        else:
+            self._window.set_status_message("Microfone reativado.")
 
     @Slot(object)
     def _on_state(self, state: VoiceState) -> None:
@@ -45,7 +60,9 @@ class VoiceBridge(QObject):
     def _apply(self, state: VoiceState) -> None:
         if self._window.state is not JarvisState.SPEAKING and not self._window.ai_busy:  # falando/pensando, o orb não muda
             self._window.set_state(_ORB[state])
-        if state is VoiceState.WAITING_WAKEWORD:
+        if self._voice.muted:
+            self._window.set_status_message("Microfone mudo: o Jarvis não está ouvindo.")
+        elif state is VoiceState.WAITING_WAKEWORD:
             self._window.set_status_message("Aguardando “Ei Jarvis”" + (f" · {self._mic}" if self._mic else ""))
         elif state is VoiceState.LISTENING_COMMAND:
             self._window.set_status_message("Ouvindo o comando...")
@@ -60,6 +77,8 @@ class VoiceBridge(QObject):
     def _on_problem(self, message: str) -> None:
         self._window.set_status_message(message)
         self._window.add_message(MessageRole.SYSTEM, f"{message}. Você ainda pode digitar mensagens.")
+        if "odelo de reconhecimento de voz não encontrado" in message:
+            self._window.show_models_notice()
 
     @Slot()
     def _on_model_loading(self) -> None:
@@ -77,6 +96,16 @@ class VoiceBridge(QObject):
     def _on_transcription_error(self, message: str) -> None:
         self._window.set_status_message(message)
 
+    @Slot()
+    def _on_silent(self) -> None:
+        self._on_problem("O microfone abriu, mas só chega silêncio. Confira se o headset está no modo de chamadas (Hands-Free), "
+                         "se outro programa o usa e se o microfone escolhido em ⚙ é o do seu headset")
+
+    @Slot(str, bool)
+    def _on_heard(self, text: str, woke: bool) -> None:
+        self._window.status_bar.set_heard(f"Ouvi: “{text}”" + ("" if woke else " · sem “Ei Jarvis”"))
+
     @Slot(str, str)
     def _on_text(self, text: str, submission_id: str) -> None:
+        self._window.status_bar.set_heard(f"Entendi: “{text}”")
         self._window.submit_text(text, submission_id, "voz")  # mesmo caminho do texto digitado

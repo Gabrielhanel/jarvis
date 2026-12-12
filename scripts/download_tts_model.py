@@ -1,8 +1,9 @@
 """Baixa (uma vez) o modelo de voz do Jarvis (Kokoro-82M, ONNX) para assets/models/kokoro/.
 
 Uso:  python scripts/download_tts_model.py [int8|fp32] [--force]
-  int8  ~92 MB, mais rápido (padrão)       fp32  ~310 MB, mais fiel; depois aponte tts.model_path
-                                            para kokoro-v1.0.onnx em data/settings.json.
+  fp32  ~310 MB, mais fiel (padrão, o que o app carrega)
+  int8  ~92 MB, mais rápido; depois aponte tts.model_path para
+        assets/models/kokoro/kokoro-v1.0.int8.onnx em data/settings.json.
 O Jarvis nunca baixa modelos sozinho; depois do download ele fala sem internet.
 Origem: github.com/thewh1teagle/kokoro-onnx (release model-files-v1.0). Licença do modelo: Apache-2.0.
 """
@@ -13,6 +14,7 @@ from pathlib import Path
 
 BASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
 VARIANTS = {"int8": ["kokoro-v1.0.int8.onnx", "voices-v1.0.bin"], "fp32": ["kokoro-v1.0.onnx", "voices-v1.0.bin"]}
+DEFAULT_VARIANT = "fp32"  # o mesmo de TTSConfig.model_file (há um teste que confere)
 DEST = Path(__file__).resolve().parents[1] / "assets" / "models" / "kokoro"
 
 
@@ -39,7 +41,7 @@ def download(name: str, force: bool) -> None:
 
 def main(argv: list[str]) -> int:
     args = [a for a in argv[1:] if not a.startswith("--")]
-    variant = args[0] if args else "int8"
+    variant = args[0] if args else DEFAULT_VARIANT
     if variant not in VARIANTS:
         print(f"Variante inválida: {variant}. Use int8 ou fp32.")
         return 2

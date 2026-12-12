@@ -18,7 +18,10 @@ from app.core.config import VoiceConfig
 
 PREFIXES = {"ei", "hey", "ey", "eh", "ai", "oi", "hei", "e", "a"}
 NAME_ALIASES = {"jarvis", "jarves", "jarvez", "javis", "charvis", "garvis", "zarvis", "jarbis", "jervis", "jarvice", "jarvi"}
+OPENERS = PREFIXES | {"ah", "oh", "ola", "ok", "bom", "entao"}  # só isto pode vir antes da chamada
 MAX_TOKENS_BEFORE_NAME = 3  # a wake word precisa abrir a frase (evita "eu disse ei jarvis ontem")
+STOP_WORDS = {"pare", "para", "parar", "pari"}
+MUTE_WORDS = {"silencio", "mudo", "mute", "silenciar"}
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,27 @@ class WakeWordService:
         self.last_text = self._transcribe(audio)
         return self.match(self.last_text)
 
+    def is_stop(self, text: str, loose: bool = False) -> bool:
+        """"Jarvis, pare". Exige o nome. `loose` (só durante a fala do Jarvis) aceita o par em qualquer ponto do trecho,
+        porque o microfone pode misturar o fim da fala dele com a voz do usuário."""
+        return self._name_then(text, STOP_WORDS, loose)
+
+    def is_mute(self, text: str, loose: bool = False) -> bool:
+        """"Jarvis, silêncio" / "Jarvis, mudo": silencia o microfone (só o botão ou o atalho o reativam)."""
+        return self._name_then(text, MUTE_WORDS, loose)
+
+    @staticmethod
+    def _name_then(text: str, words_wanted: set[str], loose: bool) -> bool:
+        words = [w for w in (_norm(m) for m in text.split()) if w]
+        for i, word in enumerate(words[1:], 1):
+            if word not in words_wanted or not _is_name(words[i - 1], True):
+                continue
+            if loose:
+                return True
+            if i == len(words) - 1 and all(w in OPENERS for w in words[: i - 1]):
+                return True  # "Jarvis, pare" sozinho; "Jarvis, para de..." é outro pedido
+        return False
+
     def match(self, text: str) -> WakeResult:
         tokens = [(_norm(m.group()), m.end()) for m in re.finditer(r"\S+", text)]
         for i, (word, end) in enumerate(tokens[: MAX_TOKENS_BEFORE_NAME + 1]):
@@ -69,6 +93,9 @@ class WakeWordService:
             spaced = after_prefix and _is_name(word, True)
             split = after_prefix and i + 1 < len(tokens) and _is_name(word + tokens[i + 1][0], True)  # "já vis"
             alone = i == 0 and self._cfg.wake_allow_name_only and _is_name(word)
+            before = tokens[:i - 1] if after_prefix else tokens[:i]
+            if any(w and w not in OPENERS for w, _ in before):
+                break  # há outras palavras antes: estão FALANDO do Jarvis, não chamando
             if joined or spaced or alone or split:
                 end = tokens[i + 1][1] if split and not (joined or spaced or alone) else end
                 return WakeResult(True, text[end:].lstrip(" ,.:;!?-–…").strip())

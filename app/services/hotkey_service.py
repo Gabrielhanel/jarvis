@@ -119,7 +119,8 @@ class WindowsBackend:
     name = "Windows (RegisterHotKey)"
     HOTKEY_ID = 0x4A52  # "JR"
 
-    def __init__(self, user32=None, kernel32=None) -> None:
+    def __init__(self, user32=None, kernel32=None, hotkey_id: int = HOTKEY_ID) -> None:
+        self.HOTKEY_ID = hotkey_id  # cada atalho do Jarvis precisa de um número próprio
         self._user32 = user32 or ctypes.windll.user32  # type: ignore[attr-defined]
         self._kernel32 = kernel32 or ctypes.windll.kernel32  # type: ignore[attr-defined]
         self._callback: Callable[[], None] | None = None
@@ -154,10 +155,10 @@ class WindowsBackend:
         return True
 
 
-def detect_backend() -> WindowsBackend | NullBackend:
+def detect_backend(hotkey_id: int = WindowsBackend.HOTKEY_ID) -> WindowsBackend | NullBackend:
     if sys.platform.startswith("win"):
         try:
-            return WindowsBackend()
+            return WindowsBackend(hotkey_id=hotkey_id)
         except (AttributeError, OSError) as exc:
             return NullBackend(f"Não consegui acessar a API de atalhos do Windows ({type(exc).__name__}).")
     session = os.environ.get("XDG_SESSION_TYPE", "").lower()

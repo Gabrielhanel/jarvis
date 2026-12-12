@@ -319,7 +319,8 @@ class TestPathAuthorization(Base):
         self.assertEqual(self.dir("~/ok/../../fora")[1], "outside")
         self.assertEqual(self.dir("~/ok/sub/../../../fora")[1], "outside")
         self.assertEqual(self.dir(str(self.tmp / "fora"))[1], "outside")  # absoluto fora da raiz
-        self.assertEqual(self.dir("/")[1], "outside")
+        self.assertEqual(self.dir(self.tmp.anchor)[1], "outside")  # raiz do disco (no Windows, "C:\\")
+        self.assertIsNone(self.dir("/")[0])  # no Windows "/" é relativo à unidade: recusado como "invalid"
 
     def test_symlink_escape_is_rejected(self):
         link = self.home / "atalho"
@@ -328,6 +329,14 @@ class TestPathAuthorization(Base):
         except (OSError, NotImplementedError):
             self.skipTest("o sistema não permite criar links simbólicos")
         self.assertEqual(self.dir("~/atalho")[1], "outside")  # o destino FINAL está fora
+
+    @unittest.skipUnless(sys.platform == "win32", "junctions só existem no Windows")
+    def test_junction_escape_is_rejected(self):  # junctions não exigem privilégio, ao contrário dos links simbólicos
+        import _winapi
+        link = self.home / "juncao"
+        _winapi.CreateJunction(str(self.tmp / "fora"), str(link))
+        self.addCleanup(os.rmdir, link)  # remove só a junção, nunca o destino
+        self.assertEqual(self.dir("~/juncao")[1], "outside")
 
     def test_missing_not_a_dir_relative_and_invalid(self):
         self.assertEqual(self.dir("~/nao_existe")[1], "missing")

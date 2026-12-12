@@ -98,6 +98,8 @@ class AudioService:
         self._rate = cfg.sample_rate
         self._reframer = _Reframer(cfg.sample_rate, cfg.sample_rate, cfg.frame_samples)
         self.dropped_frames = 0
+        self.discard = False  # mudo: o que chegar do driver é jogado fora na hora, antes mesmo de o stream fechar
+        self._pinned = ""  # sem microfone escolhido: o primeiro usado nesta sessão (não troca sozinho se ele sumir)
         self.device_name, self.native_rate = "", cfg.sample_rate  # para o diagnóstico
 
     @property
@@ -135,6 +137,8 @@ class AudioService:
                     stream.close()
                 continue
             self._stream, self._rate, self._name = stream, rate, device.name
+            if self._cfg.device in (None, ""):
+                self._pinned = device.name
             self.device_name, self.native_rate = device.name, rate
             if rate != self._cfg.sample_rate:
                 log.info("[VOICE] O microfone não aceitou %d Hz: convertendo de %d Hz com filtro anti-aliasing", self._cfg.sample_rate, rate)
@@ -163,7 +167,13 @@ class AudioService:
     # --- interno ---
     def _pick(self, devices: list[InputDevice]) -> InputDevice:
         wanted = self._cfg.device
-        if wanted is None:
+        if wanted in (None, ""):
+            if self._pinned:  # o headset caiu: o Windows promove o microfone do notebook a "padrão"; não é para usá-lo calado
+                for d in devices:
+                    if d.name == self._pinned:
+                        return d
+                raise MicrophoneUnavailable(f"Microfone '{' '.join(self._pinned.split())}' desconectado. Reconecte-o "
+                                            "(ou escolha outro em Configurações e reabra o Jarvis)")
             return next((d for d in devices if d.is_default), devices[0])
         for d in devices:
             if (isinstance(wanted, int) and d.index == wanted) or (isinstance(wanted, str) and wanted.lower() in d.name.lower()):
@@ -171,6 +181,8 @@ class AudioService:
         raise MicrophoneUnavailable(f"Microfone '{wanted}' não encontrado")
 
     def _callback(self, indata, frames, time_info, status) -> None:  # thread do PortAudio: sem Qt, sem log pesado
+        if self.discard:
+            return
         for frame in self._reframer.push(indata[:, 0].copy()):
             if self._cfg.input_gain != 1.0:
                 frame = np.clip(frame.astype(np.float32) * self._cfg.input_gain, -32768, 32767).astype(np.int16)
