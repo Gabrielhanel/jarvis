@@ -9,6 +9,9 @@ Fala com você, entende o que você diz, conversa com a IA da Anthropic e cuida 
 
 `Python 3.12` · `PySide6 / Qt Quick 3D` · `Windows` · `Voz local (Whisper + Kokoro)`
 
+[![Baixar para Windows](https://img.shields.io/badge/%E2%AC%87%20Baixar%20para%20Windows-Jarvis--Setup.exe-2ea44f?style=for-the-badge)](https://github.com/Gabrielhanel/jarvis/releases/latest)
+[![Última versão](https://img.shields.io/github/v/release/Gabrielhanel/jarvis?label=vers%C3%A3o&style=for-the-badge)](https://github.com/Gabrielhanel/jarvis/releases/latest)
+
 </div>
 
 ---
@@ -73,7 +76,8 @@ Também dá para falar: *"Jarvis, pare"*, *"Jarvis, silêncio"*.
 
 ## Instalar sem Python (instalador)
 
-1. Baixe o `Jarvis-Setup.exe` (ou o `.zip`) na página de [Releases](../../releases) e rode. Não precisa de administrador.
+1. Baixe o `Jarvis-Setup.exe` na [última Release](https://github.com/Gabrielhanel/jarvis/releases/latest) (junto vem o `Jarvis-Setup.exe.sha256`, para conferir o arquivo) e rode. Não precisa de administrador.
+   Para conferir: `certutil -hashfile Jarvis-Setup.exe SHA256` e compare com o conteúdo do `.sha256`.
 2. O Windows pode avisar (SmartScreen), porque o instalador ainda não tem assinatura digital: **Mais informações → Executar assim mesmo**.
 3. Abra o Jarvis. Na primeira vez ele começa no modo **LOCAL**; coloque a sua chave da Anthropic em **⚙ Configurações** para conversar com a IA.
 
