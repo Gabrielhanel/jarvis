@@ -20,7 +20,7 @@ class ActionParse:
     raw: str = ""  # trecho original (acentos e maiúsculas): URL digitada ou texto da pesquisa
 
 
-_OPEN = re.compile(r"^(?:(?:me|pra mim|para mim)\s+)?(?:abra|abre|abrir|inicie|iniciar|lance|lancar)\b(?P<body>.*)$", re.S)
+_OPEN = re.compile(r"^(?:(?:me|pra mim|para mim)\s+)?(?:abra|abre|abrir|abro|abram|apera|inicie|iniciar|lance|lancar)\b(?P<body>.*)$", re.S)
 _CLOSE = re.compile(r"^(?:(?:feche|fecha|fechar)\b|(?:encerre|encerrar|finalize|finalizar|termine|terminar)(?=\s+(?:o\s+|um\s+)?(?:aplicativo|app|programa)\b))(?P<body>.*)$", re.S)
 _VERBS = r"(?:pesquise|pesquisa|pesquisar|procure|procura|procurar|busque|busca|buscar)"
 _SPOT_A = re.compile(rf"^{_VERBS}\s+(?P<q>.+?)\s+(?:no|na|pelo|em|do)\s+(?:o\s+)?spotify[\s.!?]*$", re.S)

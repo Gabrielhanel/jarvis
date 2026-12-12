@@ -19,7 +19,7 @@ from typing import Callable
 import numpy as np
 from PySide6.QtCore import QObject, Signal
 
-from app.core.config import TTSConfig
+from app.core.config import TTSConfig, missing_model_help
 from app.services.audio_output import AudioOutput, OutputError
 
 log = logging.getLogger("jarvis.tts")
@@ -151,7 +151,7 @@ class KokoroEngine:
             for path in (self._cfg.model_file, self._cfg.voices_file):
                 if not path.is_file():
                     raise TTSModelNotFoundError(
-                        f"Modelo de voz (TTS) não encontrado: {path}. Baixe com: python scripts/download_tts_model.py")
+                        f"Modelo de voz (TTS) não encontrado: {path}. {missing_model_help('tts')}")
             try:
                 from kokoro_onnx import Kokoro
             except ImportError as exc:

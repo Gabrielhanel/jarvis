@@ -53,6 +53,7 @@ class MessageBubble(QFrame):
 
 class ChatView(QScrollArea):
     MAX_WIDTH_RATIO = .8
+    MAX_BUBBLES = 300  # só o que fica na TELA; o histórico completo continua no banco
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -83,6 +84,8 @@ class ChatView(QScrollArea):
         self._bubbles.append(bubble)
         self._layout.insertWidget(self._layout.count() - 1, bubble, 0, _ALIGN[role])
         bubble.fit(self._max_bubble_width())
+        while len(self._bubbles) > self.MAX_BUBBLES:  # sem teto, uma sessão longa acumula widgets sem fim
+            self._bubbles.pop(0).deleteLater()
 
     def clear(self) -> None:
         for bubble in self._bubbles:

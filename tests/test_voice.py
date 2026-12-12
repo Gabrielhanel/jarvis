@@ -393,11 +393,11 @@ class TestAudio(unittest.TestCase):
 class TestConfig(unittest.TestCase):
     def test_voice_config_defaults_and_overrides(self):
         c = Config(data_dir=Path(tempfile.mkdtemp()))
-        self.assertEqual((c.voice_config().sample_rate, c.voice_config().stt_model), (16000, "small"))
+        self.assertEqual((c.voice_config().sample_rate, c.voice_config().stt_model), (16000, "medium"))
         c.set("listening.sensitivity", 0.8)
         c.set("listening.campo_inexistente", 1)
         self.assertEqual(c.voice_config().sensitivity, 0.8)
-        self.assertTrue(str(c.voice_config().stt_model_path).endswith("faster-whisper-small"))
+        self.assertTrue(str(c.voice_config().stt_model_path).endswith("faster-whisper-medium"))
 
 
 class TestUI(unittest.TestCase):

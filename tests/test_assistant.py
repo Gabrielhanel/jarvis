@@ -13,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import anthropic
-import httpx
+import httpx2
 import numpy as np
 
 from app.core.capabilities import Capability, CapabilityRegistry, build_system_prompt
@@ -152,7 +152,7 @@ class TestIntents(unittest.TestCase):
 
 
 def http_resp(status):
-    return httpx.Response(status, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+    return httpx2.Response(status, request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages"))
 
 
 class FakeClient:
@@ -212,7 +212,7 @@ class TestAIService(unittest.TestCase):
         self.assertEqual(cm.exception.kind, "config")
 
     def test_error_translation(self):
-        req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+        req = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
         cases = [(anthropic.APITimeoutError(request=req), "timeout", True, True),
                  (anthropic.APIConnectionError(message="x", request=req), "network", True, False),
                  (anthropic.AuthenticationError("invalid x-api-key", response=http_resp(401), body=None), "auth", False, False),
@@ -514,9 +514,9 @@ class TestAssistantUI(unittest.TestCase):
         self.assertEqual(len(ai.calls), 1)  # o comando local não chamou a IA
 
     def test_nothing_is_sent_at_startup_and_demo_texts_never_enter_the_context(self):
-        from app.ui.demo import install_demo
+        from app.ui.components import MessageRole
         window, voice, tts, assistant, ai = self.build(FakeAI(["ok"]))
-        install_demo(window)
+        window.add_message(MessageRole.SYSTEM, "aviso que só existe na tela")
         time.sleep(0.5)
         self.app.processEvents()
         self.assertEqual(ai.calls, [])  # abrir a janela não chama a IA

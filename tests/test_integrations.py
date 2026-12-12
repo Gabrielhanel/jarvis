@@ -228,9 +228,9 @@ class TestHttpGet(unittest.TestCase):
         self.assertIn(cm.exception.kind, ("network", "http"))
 
     def test_connection_refused_is_a_network_error(self):
-        s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
-        with self.assertRaises(IntegrationError) as cm:
-            http_get(f"http://127.0.0.1:{port}/", schemes=("http",), timeout=1)
+        # recusa simulada: no Windows a recusa real leva ~2 s e perderia para o timeout
+        with mock.patch("socket.create_connection", side_effect=ConnectionRefusedError), self.assertRaises(IntegrationError) as cm:
+            http_get("http://127.0.0.1:9/", schemes=("http",), timeout=1)
         self.assertEqual(cm.exception.kind, "network")
 
     def test_only_https_and_allowed_hosts_by_default(self):
@@ -879,11 +879,11 @@ class TestGmailProtocol(Base):
         self.assertEqual(sum(1 for c in srv.commands if c.upper().startswith("LOGIN")), 2)
 
     def test_connection_refused_and_timeout(self):
-        s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
         srv = self.server(n=1)
         r, svc = self.service(srv)
-        svc._imap = lambda: ReadOnlyImap(timeout=1, connect=lambda h, p, t: imaplib.IMAP4("127.0.0.1", port, timeout=t))
-        self.assertEqual(svc.refresh().error_kind, "network")
+        svc._imap = lambda: ReadOnlyImap(timeout=1, connect=lambda h, p, t: imaplib.IMAP4("127.0.0.1", 9, timeout=t))
+        with mock.patch("socket.create_connection", side_effect=ConnectionRefusedError):
+            self.assertEqual(svc.refresh().error_kind, "network")
         hang = self.server(n=1, hang_login=True)
         r2, svc2 = self.service(hang, timeout=0.5)
         t0 = time.monotonic()

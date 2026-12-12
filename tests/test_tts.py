@@ -1,6 +1,7 @@
 """Testes da Etapa 4 (TTS). Rode: python -m unittest discover -s tests -t .
 O teste com o modelo real só roda se o Kokoro estiver em assets/models/kokoro ou em $JARVIS_TTS_DIR."""
 import os
+from dataclasses import replace
 import sys
 import tempfile
 import threading
@@ -425,6 +426,7 @@ class TestSuspendResume(unittest.TestCase):  # coordenação TTS <-> captura da 
 
     def test_own_voice_is_ignored_while_suspended_and_wake_word_works_after_resume(self):
         h, audio = self.harness(["Ei Jarvis, abra o Spotify."])
+        h.pipeline.cfg = replace(h.pipeline.cfg, barge_in=False)  # a escuta do "Jarvis, pare" é coberta em test_fase3
         h.pipeline.suspend()
         h.wait(lambda: h.pipeline._paused)
         audio.feed(np.concatenate([speech(1.5), silence(1.2)]))  # a voz do próprio Jarvis chegando ao microfone
@@ -468,7 +470,7 @@ class TestConfig(unittest.TestCase):
         c = Config(data_dir=d)
         t = c.tts_config()
         self.assertEqual((t.voice, t.lang, t.enabled), ("pm_alex", "pt-br", True))
-        self.assertTrue(str(t.model_file).endswith("kokoro-v1.0.int8.onnx"))
+        self.assertTrue(str(t.model_file).endswith("kokoro-v1.0.onnx"))
         c.set("tts.voice", "pm_santa")
         c.set("tts.inexistente", 1)
         self.assertEqual(c.tts_config().voice, "pm_santa")
@@ -517,7 +519,7 @@ class TestUI(unittest.TestCase):
         window.state_changed.connect(seen.append)
         beat = QTimer()
         beat.timeout.connect(lambda: (gaps.append(time.monotonic() - last[0]), last.__setitem__(0, time.monotonic()),
-                                      paused.append(voice._pipeline._paused), label.append(window.header.voice_button.text())))
+                                      paused.append(voice._pipeline._paused), label.append(window.header.voice_button.accessibleName())))
         beat.start(20)
         window.header.voice_button.click()
         self.assertTrue(self.wait(lambda: J.SPEAKING in seen and window.state is not J.SPEAKING))
@@ -526,7 +528,7 @@ class TestUI(unittest.TestCase):
         self.assertEqual(" ".join(engine.calls), TTSConfig().test_phrase)  # frase fixa, sem IA
         self.assertIn(True, paused)  # captura suspensa durante a fala
         self.assertIn("Parar fala", label)
-        self.assertEqual(window.header.voice_button.text(), "Testar voz")
+        self.assertEqual(window.header.voice_button.accessibleName(), "Testar voz")
         self.assertEqual(window.state, J.IDLE)
         self.assertLess(max(gaps), 0.3, "a interface travou durante a síntese")
         self.assertEqual(voice._audio.starts, 1)  # o stream do microfone nunca foi reaberto
@@ -537,7 +539,7 @@ class TestUI(unittest.TestCase):
         self.assertTrue(self.wait(lambda: voice.current_state is S.WAITING_WAKEWORD))
         window.header.voice_button.click()
         self.assertTrue(self.wait(lambda: window.state is J.SPEAKING))
-        self.assertTrue(self.wait(lambda: window.header.voice_button.text() == "Parar fala"))
+        self.assertTrue(self.wait(lambda: window.header.voice_button.accessibleName() == "Parar fala"))
         window.header.voice_button.click()  # agora é "Parar fala"
         self.assertTrue(self.wait(lambda: window.state is J.IDLE, 3))
         self.assertTrue(self.wait(lambda: tts.state is TS.IDLE))
@@ -546,6 +548,7 @@ class TestUI(unittest.TestCase):
     def test_voice_not_recognized_as_user_and_wake_word_back_after_speaking(self):
         window, voice, tts = self.build(output=FakeOutput(play_s=1.0), stt=FakeSTT(["Ei Jarvis, abra o Spotify."]))
         self.assertTrue(self.wait(lambda: voice.current_state is S.WAITING_WAKEWORD))
+        voice._pipeline.cfg = replace(voice._pipeline.cfg, barge_in=False)  # idem: aqui nada é transcrito durante a fala
         tts.speak("O Jarvis está falando agora.")
         self.assertTrue(self.wait(lambda: voice._pipeline._paused))
         voice._audio.feed(np.concatenate([speech(1.5), silence(1.2)]))  # eco da própria fala chegando ao microfone
@@ -560,7 +563,8 @@ class TestUI(unittest.TestCase):
         from app.ui.states import JarvisState as J
         engine = FakeEngine(load_error=TTSModelNotFoundError("Modelo de voz (TTS) não encontrado: assets/models/kokoro"))
         window, voice, tts = self.build(engine=engine)
-        self.assertTrue(self.wait(lambda: "não encontrado" in window.status_bar._message.text()))
+        # o aviso persistente é o do chat; a barra de status é sobrescrita pelo estado da voz (ordem não determinística)
+        self.assertTrue(self.wait(lambda: any("não encontrado" in b._text for b in window.chat._bubbles)))
         window.header.voice_button.click()
         self.assertTrue(self.wait(lambda: sum("não encontrado" in b._text for b in window.chat._bubbles) >= 2))
         self.assertTrue(window.isVisible() and window.state is not J.SPEAKING)

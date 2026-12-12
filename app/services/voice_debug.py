@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from app.core.config import VoiceConfig
+from app.core.logging_setup import Private
 
 log = logging.getLogger("jarvis.voice")
 KEEP_FILES = 8
@@ -48,7 +49,7 @@ class VoiceDiagnostics:
               f"{' (convertida)' if audio_service.resampling else ''}" if audio_service is not None and getattr(audio_service, "device_name", "") else ""
         log.info("[VOICE][DEBUG] %s: %.2fs rms=%sdBFS pico=%sdBFS clip=%s%% ruído=%s inferência=%.2fs conf=%s%s texto=%r %s",
                  kind, stats["duration_s"], stats["rms_dbfs"], stats["peak_dbfs"], stats["clipped_pct"],
-                 None if noise_db is None else round(noise_db, 1), infer_s, (info or {}).get("avg_logprob"), dev, text, note)
+                 None if noise_db is None else round(noise_db, 1), infer_s, (info or {}).get("avg_logprob"), Private(dev), Private(text), note)
         if self._dir is not None:
             self._save(kind, audio)
 

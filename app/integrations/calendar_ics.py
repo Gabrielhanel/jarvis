@@ -16,6 +16,7 @@ from datetime import date, datetime, time as dtime, timedelta, timezone, tzinfo
 from typing import Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from app.core.logging_setup import Private
 from app.integrations.cache import IntegrationCache, utcnow
 from app.integrations.common import IntegrationError, ServiceState, ServiceStatus, clean_text, http_get, norm_key, with_retries
 from app.integrations.config import IntegrationsConfig
@@ -491,7 +492,7 @@ class CalendarService:
         return text
 
     def _record_failure(self, name: str, exc: IntegrationError) -> None:
-        log.warning("[CAL] Falha ao atualizar o calendário '%s': %s (%s)", name, exc.kind, exc.message)
+        log.warning("[CAL] Falha ao atualizar o calendário '%s': %s (%s)", Private(name), exc.kind, exc.message)
 
     # -- consulta (só lê o cache/memória) --
     def _loaded(self) -> list[tuple[str, dict, datetime]]:

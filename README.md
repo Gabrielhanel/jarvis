@@ -1,423 +1,365 @@
-# Jarvis Desktop
-![Interface do Jarvis](./assets/images/jarvis.png)
-Assistente pessoal para desktop, desenvolvido em **Python 3.12+, PySide6 e SQLite**, com foco principal no Windows. O projeto é uma migração incremental de uma versão anterior em HTML/JavaScript, mantendo a ideia de um assistente com interface própria, voz, memória e integrações locais.
+# Jarvis (desktop, Python)
 
-O Jarvis combina reconhecimento e síntese de voz executados localmente com uma integração opcional à API da Anthropic. Também pode consultar agenda, e-mails, notícias e clima, além de executar um conjunto limitado de ações autorizadas no computador.
+Migração incremental do Jarvis (HTML/JS + `server.js`) para uma aplicação desktop
+em **Python 3.12+ · PySide6 · SQLite**. Foco principal: Windows.
 
-> **Privacidade:** o reconhecimento de voz e a síntese de voz usam modelos locais depois de baixados. Quando o modo de conversa com IA está ativo, as mensagens encaminhadas à Anthropic saem do computador. O Jarvis não envia mensagens ao abrir o aplicativo nem envia transcrições parciais.
+> Interface nativa, entrada de voz local (`microfone → VAD → wake word → STT`), saída de voz local (TTS), conversa com a IA
+> da Anthropic, memória, ações autorizadas e integrações somente leitura. Texto digitado e voz usam o mesmo fluxo de mensagens.
+> A IA só conversa: não executa ações no computador. **As mensagens enviadas à IA saem do computador.**
 
-## Sobre o projeto
+**O que ainda não foi comprovado em uso real.** Os testes automatizados usam áudio sintético e serviços simulados. Microfone e
+caixa de som, a wake word com voz de verdade, a IA com chave real, agenda/e-mail/notícias/clima reais e o atalho/abrir/fechar
+no Windows **não foram validados**. Os roteiros e o estado de cada item estão em `docs/`.
 
-> Este projeto foi desenvolvido com vibecoding, utilizando IA como apoio durante o desenvolvimento. A principal proposta foi aprender na prática, especialmente sobre engenharia de prompt, refinamento de instruções e como transformar ideias em funcionalidades reais.
-
-## Funcionalidades
-
-- **Interface desktop nativa:** conversa, estado do assistente, configurações e painéis de integração.
-- **Entrada de voz em português brasileiro:** microfone, detecção de atividade de voz (VAD), verificação da wake word “Ei Jarvis” e transcrição local com faster-whisper.
-- **Voz sintetizada local:** Kokoro-82M via ONNX Runtime, com fila de fala e interrupção imediata.
-- **Conversa com IA:** integração com a API da Anthropic, fluxo único para mensagens digitadas ou faladas, controle de contexto e retry manual.
-- **Histórico e memória persistentes:** conversas, mensagens e memórias armazenadas em SQLite; as memórias relevantes são selecionadas para cada solicitação.
-- **Ações controladas no computador:** abertura de aplicativos, pastas, projetos e sites autorizados; pesquisa no Spotify; fechamento de aplicativos com confirmação.
-- **Integrações somente de leitura:** Google Calendar via iCal, Gmail via IMAP, notícias via RSS e clima via Open-Meteo.
-- **Resumo da manhã:** reúne agenda, e-mails que exigem atenção, notícias, clima e informações da memória, conforme as configurações.
-- **Modos de funcionamento:** Equilibrado, Econômico, Local e Offline.
-- **Rotinas e métricas:** sequências de tarefas predefinidas e registro local de metadados de uso da IA.
-
-## Como o fluxo funciona
-
-### Mensagens e IA
-
-Mensagens digitadas e transcrições concluídas passam pelo mesmo serviço de mensagens. Cada envio recebe um identificador e entra em uma fila serial. Primeiro, o roteador local verifica se o pedido pertence a uma capacidade implementada localmente, como uma ação autorizada ou uma consulta de integração. Quando necessário e permitido pelo modo atual, o conteúdo segue para a API da Anthropic.
-
-A resposta é apresentada na conversa e pode ser falada pelo TTS. O texto produzido pela IA **nunca é interpretado como comando do computador**. Se uma chamada falhar, o Jarvis apresenta o erro e permite uma nova tentativa explícita; não repete automaticamente a chamada, pois um timeout não garante que a API deixou de processar a solicitação.
-
-### Entrada de voz
-
-O fluxo de áudio é:
-
-`Microfone → VAD → verificação da wake word → captura do comando → STT → fluxo de mensagens`
-
-O aplicativo mantém estados como `IDLE`, `WAITING_WAKEWORD`, `LISTENING_COMMAND`, `TRANSCRIBING` e `ERROR`. O botão **Microfone** também permite testar um comando sem dizer “Ei Jarvis”. Durante a reprodução da voz do assistente, a captura é suspensa temporariamente para reduzir a transcrição do próprio áudio.
-
-**Limitação da wake word:** “Ei Jarvis” não é detectado por um modelo acústico dedicado. O projeto transcreve pequenos trechos localmente e compara o texto com variações como “ei”, “hey” e “a Jarvis”. Isso adiciona latência e pode fazer com que falas próximas também sejam transcritas.
-
-### Histórico, memória e contexto
-
-O projeto mantém três camadas distintas:
-
-- **Histórico:** registra as mensagens e respostas por conversa no banco local.
-- **Memória permanente:** guarda fatos somente quando o usuário pede explicitamente.
-- **Contexto da solicitação:** combina as mensagens recentes da conversa ativa com as memórias consideradas relevantes, respeitando limites configuráveis.
-
-Ao reabrir o aplicativo, o contexto é reconstruído a partir de trocas completas. Mensagens sem resposta são exibidas como incompletas e não são reenviadas automaticamente. A memória é gerenciada localmente e pode ser criada, pesquisada, alterada ou removida por comandos em linguagem natural.
-
-## Requisitos
-
-- Python **3.12 ou superior**.
-- Windows é a plataforma principal. Algumas funções de sistema têm suporte limitado em Linux e não estão implementadas para macOS.
-- Dependências Python listadas em `requirements.txt`.
-- Uma chave da API da Anthropic para conversar com o modelo remoto. Sem a chave, o aplicativo ainda pode abrir e usar as funções locais disponíveis.
-- Modelos de voz baixados manualmente para ativar STT e TTS locais.
-
-## Instalação no Windows
-
-Execute os comandos na pasta do projeto, usando o PowerShell:
+## Executar no Windows (PowerShell)
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-Copy-Item .env.example .env
-```
-
-Abra o arquivo `.env` e configure a chave da API:
-
-```dotenv
-ANTHROPIC_API_KEY=sua_chave_da_anthropic
-```
-
-Depois, baixe os modelos de voz que pretende usar (instruções abaixo) e inicie o aplicativo:
-
-```powershell
 python main.py
 ```
 
-Se o PowerShell bloquear a ativação do ambiente virtual, permita a execução apenas na janela atual:
+Se o PowerShell bloquear o `Activate.ps1`, libere só a janela atual (não muda o sistema):
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`. No CMD, use `.venv\Scripts\activate.bat`.
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+## Estrutura
+
+```
+main.py                          ponto de entrada (só monta as peças)
+app/core/config.py               caminhos, preferências (gravação atômica), segredos e VoiceConfig
+app/core/logging_setup.py        log em arquivo com rotação e filtro de privacidade
+app/database/database.py         SQLite em data/jarvis.db: conexão por operação, migrações atômicas, fechamento seguro
+app/database/repositories.py     todo o SQL (parametrizado): conversas, mensagens, memórias
+app/services/history_service.py  histórico persistente e conversa ativa
+app/services/memory_service.py   memória permanente: CRUD local, busca, seleção para a IA, bloco delimitado
+app/core/actions.py              tipos, lista de permissões (padrões + data/actions.json) e validações puras de caminho/URL
+app/core/action_intents.py       interpreta "abra/feche/pesquise..." e respostas de confirmação (sem executar nada)
+app/services/action_service.py   executor: resolve, confirma, REVALIDA e executa só destinos autorizados
+app/services/confirmation.py     confirmações pendentes: uma por vez, ID único, prazo, uso único
+app/services/system_backend.py   único ponto que toca o sistema (sem shell; fechar é sempre pedido normal)
+app/ui/components/confirmation_bar.py  barra Confirmar/Cancelar com contagem regressiva
+app/integrations/                agenda (ICS), Gmail (IMAP somente leitura), notícias (RSS), clima (Open-Meteo), resumo, cofre, cache
+app/core/integration_intents.py  reconhece as consultas (agenda, e-mails, notícias, clima, "bom dia")
+app/services/integration_service.py  atualização automática e threads de trabalho (a interface nunca espera a rede)
+app/ui/integrations_panel.py     painéis Agenda, E-mails, Notícias, Tempo e Configurações
+app/services/audio_service.py    microfone: listar, escolher, abrir stream, frames, erros
+app/services/vad_service.py      há fala ou não? início, silêncio e fim da fala
+app/services/wakeword_service.py "Ei Jarvis" (troque a classe sem tocar no resto)
+app/services/stt_service.py      áudio -> texto pt-BR (faster-whisper local, modelo carregado uma vez)
+app/services/voice_service.py    máquina de estados (VoicePipeline) + QThread (VoiceService)
+app/services/tts_service.py      texto -> fala (Kokoro/ONNX): normalização, fila, interrupção, estados
+app/services/audio_output.py    saída de áudio em streaming (sounddevice), com abort imediato
+app/services/ai_service.py       cliente da Anthropic: monta a chamada, extrai texto/tokens, traduz erros
+app/services/assistant_service.py entrada única de mensagens: IDs, fila serial, rota local ou IA, retry explícito
+app/services/voice_debug.py      diagnóstico do STT (desligado por padrão; nunca grava áudio sem opt-in)
+app/core/capabilities.py         o que o Jarvis REALMENTE consegue fazer agora (fonte única da verdade)
+app/core/intents.py              roteador local conservador (ações/serviços ainda inexistentes)
+app/core/conversation.py         contexto temporário com orçamento de tokens
+app/ui/                          main_window, components/, styles/, states, voice_bridge, speech_bridge, assistant_bridge
+scripts/download_model.py        baixa o modelo de entrada de voz (Whisper; manual, uma vez)
+scripts/download_tts_model.py    baixa o modelo de saída de voz (Kokoro; manual, uma vez)
+scripts/diagnose_audio.py        diagnóstico do microfone (nível, ruído, clipping, taxa, VAD)
+scripts/stt_benchmark.py         benchmark do STT com as frases de referência (microfone ou arquivos .wav)
+scripts/comparar_stt.py          compara modelos já instalados: tempo, erro, memória (não baixa nada)
+scripts/avaliar_wake.py          taxa de ativação e falsos positivos da wake word sobre arquivos .wav
+scripts/sessao_longa.py          sessão prolongada do app em cópia isolada (sem rede, voz nem chave)
+tests/test_voice.py              testes da entrada de voz (áudio sintético, microfone/STT falsos)
+tests/test_tts.py                testes do TTS, da saída de áudio e da coordenação com o microfone
+tests/test_assistant.py          testes da IA, do roteador, do contexto e da proteção contra duplicações
+tests/test_persistence.py        testes da Etapa 6: migrações, histórico, memória, concorrência, falhas de banco
+tests/test_actions.py            testes da Etapa 7: permissões, validação, confirmação, backend (mocks), pipeline e interface
+tests/test_stage10.py            testes da Etapa 10: modos visuais, hibernação (relógio simulado), WAKING, timers e seleção do avatar
+tests/test_stage9.py             testes da Etapa 9: conversas, isolamento, modos, configurações, atalho, rotinas, métricas e telas
+tests/test_integrations.py       testes da Etapa 8: ICS, IMAP (servidor de teste), RSS, clima, resumo, cofre, pipeline e interface (offline)
+tests/test_fase2.py              atalho, fala longa, settings.json, log, padrões de instalação, contraste e wake word
+docs/                            estado/roadmap, decisões/riscos, testes/evidências
+data/  assets/models/            dados locais e modelos (ignorados pelo Git)
 ```
 
-No Prompt de Comando (CMD), ative o ambiente com:
+## Interface
 
-```bat
-.venv\Scripts\activate.bat
+A UI só recebe eventos e emite sinais (`message_submitted`, `microphone_clicked`,
+`settings_clicked`, `state_changed`). Serviços futuros usam `window.add_message(...)`,
+`window.set_state("LISTENING")` e `window.set_status_message(...)`.
+
+A tela mostra as 300 mensagens mais recentes; as anteriores continuam no histórico (banco).
+
+## Voz (Etapa 3)
+
+Instalação (uma vez):
+
+```
+sudo apt install libportaudio2          # só no Linux; no Windows o PortAudio já vem no pacote
+pip install -r requirements.txt
+python scripts/download_model.py        # medium (padrão, ~1,5 GB); aceita tiny | base | small. Usa internet
 ```
 
-## Configurar voz local
+Depois disso a voz funciona **sem internet**. O Jarvis nunca baixa modelos sozinho; sem o modelo,
+ele avisa "Modelo de reconhecimento de voz não encontrado" e continua usável por texto.
 
-Os modelos não são baixados automaticamente. O download é uma etapa manual, feita uma vez para cada modelo necessário. Depois disso, o reconhecimento e a síntese podem funcionar sem conexão com a internet.
+Uso: o orb fica em repouso esperando; diga **"Ei Jarvis"** e depois o comando (ou tudo numa frase:
+"Ei Jarvis, abra o Spotify"). O orb muda para *Ouvindo*, vira *Processando* na transcrição e o texto
+aparece na conversa. O botão **Microfone** é o modo de teste: escuta um comando sem a wake word
+(clique de novo para cancelar). Parâmetros (sensibilidade, silêncio, timeouts, dispositivo, modelo)
+ficam em `VoiceConfig` e podem ser sobrescritos em `data/settings.json`, na chave `listening`.
 
-### Reconhecimento de voz (STT)
+Padrão atual: modelo `medium` em `int8` na CPU. "Ei Jarvis" seguido do comando numa frase só pode durar até 12 s
+(`wake_window_s`); depois de acordado, o comando segue o limite `max_utterance_s`. A wake word só vale no começo da frase
+(podem vir antes apenas interjeições como "oi" ou "então"). Para ir mais rápido, o Whisper processa 15 s em vez dos 30 s originais (`stt_window_s`; 30 volta ao antigo). Numa CPU comum
+o `medium` ainda leva cerca de 2 s por transcrição.
 
-Baixe o modelo de entrada. O modelo padrão descrito pelo projeto é `small`; também é possível usar `tiny`, `base` ou `medium`.
+Estados: `IDLE`, `WAITING_WAKEWORD`, `LISTENING_COMMAND`, `TRANSCRIBING`, `ERROR`. Os eventos saem
+como sinais do `VoiceService` (`wake_word_detected`, `speech_started`, `text_recognized`...).
 
-```powershell
-python scripts/download_model.py small
+**Wake word: limitação.** Não é um modelo acústico dedicado. Cada trecho curto de fala é transcrito
+localmente e comparado com "ei/hey/a jarvis" (com tolerância a erros de transcrição). Por isso há
+latência (precisa do fim da frase) e o STT roda a cada fala curta, inclusive conversas ao redor.
+Soluções prontas como openWakeWord só trazem "hey jarvis" em inglês.
+
+Testes: `python -m unittest discover -s tests -t .`
+
+### Mudo, interrupção e microfone
+
+- **● Mic ligado / ● Mic MUDO** (ao lado do campo de texto) ou **Ctrl+Alt+M** de qualquer lugar (configurável em ⚙ → Atalho
+  global). Mudo fecha o microfone: sem wake word, sem comando, sem transcrição.
+- **"Jarvis, pare"** durante uma fala interrompe e esvazia a fila de áudio. Leva cerca de 2 a 3 s; `Esc` e **Parar fala** são
+  imediatos. Durante a fala o Jarvis não atende nenhum outro comando. Funciona melhor com headset; desligue em ⚙ → Voz.
+- **Microfone:** escolha em ⚙ → Voz (vale ao reabrir). Se ele cair, o Jarvis avisa e não passa para outro sozinho.
+
+## Voz do Jarvis (Etapa 4)
+
+Mecanismo: **Kokoro-82M** (ONNX Runtime, CPU), via `kokoro-onnx`. Idioma pt-BR, vozes `pm_alex` (padrão) e
+`pm_santa` (masculinas) e `pf_dora` (feminina). Funciona sem internet depois de instalado.
+
+```
+python scripts/download_tts_model.py        # fp32, ~310 MB (padrão). "int8" (~92 MB) ocupa menos
+python main.py
 ```
 
-Os arquivos ficam em `assets/models/`. Se o modelo não estiver disponível, o Jarvis informa isso e continua utilizável por texto. Para selecionar outro modelo, ajuste `listening.stt_model` em `data/settings.json`, por exemplo:
+Os arquivos ficam em `assets/models/kokoro/` (fora do Git). Sem eles o Jarvis abre normalmente e avisa
+"Modelo de voz (TTS) não encontrado". Para usar o int8 ou outra pasta, ajuste `tts.model_path` e
+`tts.voices_path` em `data/settings.json`. Outras opções (`voice`, `rate`, `volume`, `pause_ms`,
+`output_device`, `stream_playback`...) estão em `TTSConfig`; `Config.save_tts(volume=0.7)` persiste.
 
-```json
-{
-  "listening": {
-    "stt_model": "base"
-  }
-}
-```
+- **Testar:** botão **Testar voz** (cabeçalho) fala uma frase fixa, sem IA. Ele vira **Parar fala**
+  enquanto o Jarvis fala; `Esc` também interrompe.
+- **Falas:** fila FIFO (até 8). `speak(texto, interrupt=True)` descarta a atual e a fila. `stop()` silencia
+  na hora e aborta a síntese pendente. Textos longos são divididos em frases, sem cortar palavras.
+- **Microfone:** quando o Jarvis começa a falar a captura da Etapa 3 é suspensa (o stream continua
+  aberto), e volta 600 ms depois do fim, para o eco da sala não ser transcrito.
+- **CPU lenta:** se houver pausas entre as frases, use `"stream_playback": false` em `tts` (sintetiza tudo
+  antes de falar) ou o modelo int8.
+- **Não há** botão de mudo nem interrupção por voz; para calar, use **Parar fala** ou `Esc`.
 
-No Linux, instale a biblioteca de áudio antes de usar o microfone:
+Licenças: modelo Kokoro Apache-2.0; `kokoro-onnx` MIT. O fonemizador embutido (`espeakng-loader`/espeak-ng e
+`phonemizer`) é **GPL**: avalie isso antes de distribuir um .exe.
 
-```bash
-sudo apt install libportaudio2
-```
+## IA (Etapa 5)
 
-No Windows, o pacote utilizado pelo projeto fornece o PortAudio necessário.
+1. Crie `.env` a partir de `.env.example` e preencha `ANTHROPIC_API_KEY=...` (arquivo ignorado pelo Git; a chave nunca é gravada
+   em `settings.json`, nem exibida, nem registrada em log). Sem chave o app abre e avisa; comandos locais e voz continuam.
+2. `pip install -r requirements.txt` (agora inclui `anthropic` e `soxr`).
+3. Modelo padrão: `claude-haiku-5-5` (o mais barato da documentação oficial). Troque em `data/settings.json`, chave `ai`
+   (ex.: `{"ai": {"model": "claude-sonnet-5-5", "disable_thinking": false}}`). O app **não** troca de modelo sozinho.
 
-### Síntese de voz (TTS)
+Fluxo: texto digitado ou fala finalizada -> um ID de submissão -> roteador local (pedidos de ações/serviços ainda inexistentes são
+respondidos sem chamar a IA) -> IA -> resposta na tela (+ voz). Cada chamada tem `max_retries=0`; falhas viram uma mensagem e um botão
+**Tentar novamente** (explícito, limitado). Timeout é ambíguo: a API pode ter processado a solicitação.
 
-Baixe o modelo Kokoro-82M em sua configuração compacta padrão (int8, aproximadamente 92 MB):
+Controle de tokens (`AIConfig`): `max_output_tokens` (400), `context_token_budget` (3000, ESTIMADO), `max_history_messages` (12),
+`max_message_chars`. Os tokens exibidos na barra de status e no log (`[AI] ...`) são os REAIS devolvidos pela API; as estimativas locais
+são identificadas como tal. Nada é enviado ao abrir o app, nem para transcrições parciais.
 
-```powershell
-python scripts/download_tts_model.py
-```
+## Memória e histórico (Etapa 6)
 
-A variante `fp32`, com aproximadamente 310 MB, pode ser escolhida quando a prioridade for maior fidelidade. Os arquivos são armazenados em `assets/models/kokoro/`.
+Três camadas separadas: **histórico** (o que aconteceu, por conversa), **memória permanente** (o que você mandou guardar) e
+**contexto da requisição** (histórico recente + só as memórias pertinentes, dentro do orçamento). Tudo em `data/jarvis.db`.
 
-As vozes configuradas no projeto são `pm_alex` (padrão), `pm_santa` e `pf_dora`. Os parâmetros de voz, taxa, volume, pausas e dispositivo de saída são definidos pela configuração de TTS. Sem os arquivos do modelo, o aplicativo abre e informa que a síntese de voz não está disponível.
+- **Histórico:** cada mensagem é gravada ao ser aceita (antes de qualquer chamada de rede) e a resposta ao ser produzida. Ao abrir, o app
+  continua a conversa ativa e reconstrói o contexto só com trocas COMPLETAS. Restaurar não chama a IA. Uma mensagem que ficou sem
+  resposta aparece como incompleta e **nunca é reenviada sozinha** (um timeout é ambíguo: a API pode ter processado e cobrado).
+- **Estados da mensagem:** `pending`, `processing`, `done`, `failed`, `unconfirmed` (timeout/encerramento durante a chamada), `interrupted`.
+- **Memória (comandos locais, sem IA):** "Lembre que ...", "Guarde que ...", "Anote para lembrar que ...", "O que você lembra sobre mim?",
+  "Liste minhas memórias", "Pesquise minhas memórias sobre ...", "Altere a memória sobre X para Y", "Esqueça a memória sobre X".
+  Só grava com pedido claro. Não guarda senhas, chaves nem tokens. Parecida com outra existente: pergunta antes de gravar
+  ("Guarde também que ..." confirma). Alvo ambíguo em editar/apagar: lista as opções com `#código` e **não altera nada**.
+- **Recuperação seletiva:** busca local por palavras (sem acento, sem palavras comuns). Só entram memórias pertinentes ao assunto, no máximo
+  `memory.max_items` (4) e `memory.token_budget` (400 tokens estimados), dentro do `context_token_budget`. Preferências de comunicação
+  ("respostas curtas") valem para qualquer resposta (limite `style_max`). Vão como bloco `<memorias>` rotulado como dados, não instruções.
+- **Configuração:** chave `memory` em `data/settings.json` (campos de `MemoryConfig`).
+- **Falhas:** se o banco não abrir ou falhar, o app continua, avisa na conversa e **não diz que algo foi salvo**.
 
-Na interface, **Testar voz** reproduz uma frase fixa sem chamar a IA. Durante a fala, o botão muda para **Parar fala**; a tecla `Esc` também interrompe a reprodução. As falas são enfileiradas em ordem FIFO, com limite de oito itens, e textos extensos são divididos em frases.
+A barra lateral e a alternância de conversas estão descritas na Etapa 9. Busca no histórico ainda não existe.
 
-## Usar o Jarvis
+## Controle seguro do computador (Etapa 7)
 
-### Conversa e modos
+O Jarvis só executa **ações previamente autorizadas**, pedidas por você (texto ou voz). A IA não executa, não sugere comandos e
+não confirma nada: o texto que ela devolve nunca é interpretado como ação.
 
-O texto digitado e o comando reconhecido por voz usam o mesmo fluxo de mensagens. O aplicativo pode iniciar sem uma chave de API, mas as respostas que dependem da Anthropic exigem uma chave válida.
+**O que funciona**
 
-Os modos disponíveis são:
-
-| Modo | Comportamento |
+| Pedido (exemplos) | O que acontece |
 |---|---|
-| **Equilibrado** | Modo padrão de conversa com o conjunto normal de recursos habilitados. |
-| **Econômico** | Limita as respostas da IA a até 250 tokens, reduz o contexto e evita chamadas extras de IA para tarefas auxiliares. |
-| **Local** | Não envia solicitações à IA remota; utiliza as capacidades locais implementadas. |
-| **Offline** | Não envia solicitações à IA remota e limita as integrações aos dados já armazenados em cache. |
+| "Abra o Spotify" / "o navegador" / "o Chrome" / "o VS Code" | abre o destino cadastrado, se estiver instalado |
+| "Abra a pasta Downloads" / "Documentos" | abre a pasta cadastrada (só dentro das raízes autorizadas) |
+| "Abra o projeto jarvis" / "Abra meu projeto" | abre o projeto cadastrado (com o aplicativo indicado, se houver) |
+| "Abra o site do GitHub" / "Abra https://exemplo.com" | abre no navegador padrão: só http/https validadas |
+| "Pesquise Legião Urbana no Spotify" / "Procure a música X" | abre a **página de pesquisa** do Spotify (não toca nada) |
+| "Feche o aplicativo Spotify" | pede **confirmação**; depois envia um pedido de fechamento NORMAL (nunca forçado) |
 
-Alterar o modo tem efeito imediato e não altera o modelo selecionado, a voz nem as regras de segurança das ações.
+**Confirmação.** Fechar aplicativos sempre pergunta ("Você deseja fechar o aplicativo X? Verifique se há arquivos não salvos.") e
+mostra a barra **Confirmar / Cancelar** com contagem regressiva (padrão 30 s). Cada confirmação tem ID único, vale uma vez e expira.
+Uma ação nova ou outra conversa invalida a anterior. Também dá para dizer/digitar: texto: "sim", "confirmo", "cancelar"; por voz:
+"confirmo" ou "pode fechar" ("sim" solto por voz não confirma, para não agir com ruído). Sem pendência, "sim" é só conversa.
 
-### Memória permanente
+**Sucesso significa "o sistema aceitou o pedido"**, não que a janela apareceu. Por isso as respostas dizem "Abrindo X.", e
+"Pedi ao X para fechar. Se houver algo não salvo, ele deve perguntar.".
 
-A memória só é gravada mediante pedido claro. Exemplos de comandos reconhecidos localmente:
+**Como autorizar mais destinos** (sem mexer no código): copie `data/actions.example.json` para `data/actions.json` e edite. O arquivo
+é seu: a IA não o altera, e o Git o ignora. Chaves principais:
 
-- “Lembre que prefiro respostas curtas.”
-- “O que você lembra sobre mim?”
-- “Liste minhas memórias.”
-- “Pesquise minhas memórias sobre estudos.”
-- “Altere a memória sobre X para Y.”
-- “Esqueça a memória sobre X.”
+- `apps`: `label`, `aliases`, `exe` (candidatos; pode usar `%APPDATA%`, `~`), `args` (FIXOS), `uri` (ex.: `"spotify:"`),
+  `closable`, `process` (Windows, ex.: `"Discord.exe"`), `wm_class` (Linux, para fechar).
+- `folders`, `projects` (`path`, `app`), `sites` (`url`): cadastros por nome.
+- `allowed_roots`: pastas e projetos precisam resolver para DENTRO destas raízes (padrão: sua pasta de usuário). Links simbólicos e `..` são resolvidos antes da checagem.
+- `remove`: tira um destino padrão. `confirm`: ações que também pedem confirmação (fechar sempre pede). `confirmation_ttl_s`: 5 a 300.
+- `"enabled": false` desliga o controle do computador. Entradas inválidas são ignoradas e listadas na conversa ao iniciar.
 
-O Jarvis não guarda senhas, chaves ou tokens como memórias. Se encontrar uma informação semelhante a outra já cadastrada, pode pedir confirmação antes de gravá-la. Se o pedido para alterar ou apagar for ambíguo, apresenta opções identificadas por código e não modifica nada até o alvo estar claro.
+**Limitações conhecidas**
 
-A recuperação de memórias é uma busca local por palavras, com normalização de acentos e remoção de termos comuns. Por padrão, são selecionadas no máximo quatro memórias e cerca de 400 tokens estimados para o bloco de memória, respeitando também o orçamento total de contexto. Essas estimativas são locais; os tokens efetivamente usados pela API são informados pelo provedor.
+- Fechar: Windows usa `taskkill /IM <processo>` **sem** `/F`; Linux usa `wmctrl -x -c <classe>` (precisa do `wmctrl` e de X11). macOS e
+  qualquer sistema sem essas ferramentas: "não consigo fechar com segurança". Não existe encerramento forçado no código.
+- Não é possível provar que uma janela abriu ou fechou; o app informa só o que o sistema aceitou.
+- Repetir o mesmo pedido em até 3 s é ignorado (evita duplicar por eco de voz).
+- O resultado dos botões Confirmar/Cancelar aparece na tela e é falado, mas não vai para o histórico (não é uma troca de mensagens).
+- Não há "tocar música", volume, desligar, terminal, mouse/teclado nem controle remoto.
 
-## Ações autorizadas no computador
+## Agenda, e-mails, notícias, clima e Resumo da Manhã (Etapa 8)
 
-O Jarvis pode executar apenas ações estruturadas para destinos cadastrados. Ele não oferece um terminal livre, não transforma texto em comandos de shell e não executa instruções retornadas pela IA.
+Tudo é **somente leitura**, local e opcional: sem configuração, o Jarvis explica como configurar e o resto segue funcionando.
+Abra **Painéis** (cabeçalho) para ver cada módulo e a aba **Configurações**; **☀ Resumo** gera o resumo na hora.
 
-| Pedido de exemplo | Comportamento |
-|---|---|
-| “Abra o Spotify”, “Abra o Chrome” ou “Abra o VS Code” | Abre um destino autorizado, se estiver instalado e configurado. |
-| “Abra a pasta Downloads” | Abre uma pasta cadastrada, desde que esteja dentro de uma raiz permitida. |
-| “Abra meu projeto” | Abre um projeto previamente configurado, com o aplicativo indicado quando houver. |
-| “Abra o site do GitHub” ou “Abra https://exemplo.com” | Abre uma URL HTTP/HTTPS validada no navegador padrão. |
-| “Pesquise Legião Urbana no Spotify” | Abre a página de pesquisa do Spotify; não inicia a reprodução. |
-| “Feche o aplicativo Spotify” | Solicita confirmação antes de pedir o fechamento normal do aplicativo. |
+**Comandos (texto ou voz)**
+- Agenda: "Quais são meus compromissos de hoje?", "O que tenho na agenda amanhã?", "Mostra minha agenda da semana."
+- E-mails: "Verifica meus e-mails.", "Quais e-mails precisam da minha atenção?", "Mostra os e-mails informativos."
+- Notícias: "Quais são as notícias de tecnologia?", "Resume as notícias de economia.", "Quais são as principais notícias?"
+- Clima: "Como está o tempo?", "Vai chover hoje?", "Qual é a previsão para amanhã?"
+- Resumo: "Bom dia." (a frase inteira), "Faça meu resumo da manhã."
 
-### Confirmação de fechamento
+**Como configurar**
+1. **Google Calendar (até 2):** no Google Calendar, Configurações do calendário → Integrar agenda → *Endereço secreto no formato iCal*.
+   Cole em Painéis → Configurações com um nome amigável. Esse endereço dá acesso aos seus eventos: vai para o cofre do sistema e nunca é mostrado de novo.
+2. **Gmail:** ative o IMAP e a verificação em duas etapas, gere uma **senha de aplicativo** (Conta Google → Segurança → Senhas de app) e informe o endereço e essa senha
+   (16 letras). A senha normal da conta não é aceita. O Jarvis só lê: não envia, não responde, não apaga, não arquiva e não marca como lido.
+3. **Tempo:** informe a cidade (e, se quiser, o país com 2 letras). A resposta sempre diz qual localidade foi encontrada, para você conferir.
+4. **Notícias:** padrão tecnologia e economia (até 5 por assunto); mude em Configurações (separe por vírgula).
+5. **Resumo da manhã:** em Configurações, ligue *automático* (uma vez por dia, ao abrir) e escolha se fala. *Reescrever com IA* é opcional (1 chamada).
 
-Fechar um aplicativo exige confirmação explícita. A interface mostra **Confirmar / Cancelar** e uma contagem regressiva (30 segundos por padrão). Cada confirmação tem um identificador único, vale uma única vez e expira. Uma nova ação ou a troca de conversa invalida a confirmação pendente.
+**Credenciais.** Ficam no cofre do sistema (Windows: Gerenciador de Credenciais) via `keyring`; `data/settings.json` guarda só nomes, cidade, assuntos e preferências.
+Sem cofre disponível, o app **não salva** e avisa. Alternativa explícita, só de leitura: variáveis de ambiente `JARVIS_GMAIL_APP_PASSWORD` e `JARVIS_CALENDAR_CAL1`/`CAL2`.
 
-É possível confirmar ou cancelar por texto. Por voz, o Jarvis aceita frases como “confirmo” ou “pode fechar”; um “sim” isolado por voz não é suficiente, para reduzir o risco de confirmação causada por ruído. Se não houver uma confirmação pendente, “sim” é tratado como conversa normal.
+**Atualização e cache.** Agenda e e-mails a cada 15 min, notícias e clima a cada 30 min (ajustável em `settings.json`, chave `integrations`). Cache no SQLite (um registro por
+serviço, sempre sobrescrito; só eventos já interpretados, trecho de até 240 caracteres por e-mail, sem corpo completo nem anexos). Falha de rede mantém os últimos dados e a
+resposta avisa "dados de HH:MM". Após um login recusado no Gmail o app **para de tentar sozinho** até você atualizar manualmente.
 
-A mensagem de sucesso significa que o sistema aceitou o pedido, não que o Jarvis verificou visualmente a abertura ou o fechamento da janela. O fechamento nunca é forçado: no Windows é usado `taskkill` sem `/F`; no Linux é usado `wmctrl` com suporte a X11. Em ambientes sem suporte seguro, o Jarvis informa que não consegue fechar o aplicativo.
+**Privacidade.** Respostas com agenda/e-mail são marcadas como privadas: ficam no chat, mas nunca voltam à IA como contexto. A IA só recebe e-mails quando você pede
+("quais precisam de atenção?"), em UM lote de até 8 mensagens em dúvida, com assunto, remetente (sem endereço) e trecho curto; modos `LOCAL`, `OFFLINE` e `ECONÔMICO` nunca enviam nada.
+Textos de e-mails, feeds e páginas são dados: nunca viram comando.
 
-### Cadastrar destinos permitidos
+**Limitações:** recorrência complexa do iCal (BYSETPOS etc.) é sinalizada, não adivinhada; o fuso local usa o deslocamento atual do sistema (sem horário de verão histórico);
+o RSS do Google News traz só manchetes (o link redireciona para a fonte); o Open-Meteo é gratuito para uso não comercial.
 
-Para personalizar aplicativos, pastas, projetos e sites sem alterar o código:
+## Conversas, configurações, modos, atalho, rotinas e métricas (Etapa 9)
 
-1. Copie `data/actions.example.json` para `data/actions.json`.
-2. Edite o arquivo com os destinos que deseja autorizar.
-3. Reinicie o aplicativo se necessário para carregar a configuração.
+- **Conversas:** barra lateral (botão **☰ Conversas**) com todas as conversas do SQLite. **+ Nova conversa** cria uma conversa independente (se a atual
+  está vazia, ela mesma é a nova); clicar numa conversa carrega as mensagens dela uma vez e passa o contexto da IA a ser só o dela. Dá para renomear (título
+  do usuário nunca é sobrescrito) e excluir (com confirmação; só apaga as mensagens daquela conversa, não a memória permanente). Trocar de conversa nunca chama a IA.
+  Uma resposta que chega depois da troca é gravada na conversa de origem e não aparece na tela atual.
+- **Configurações (⚙):** modo, modelo, tamanho da resposta, voz, microfone, atalho, histórico, rotinas e métricas. Cada mudança é validada e gravada na hora no
+  `settings.json`; o que exige reiniciar diz "vale ao reabrir". Chaves e senhas não ficam aqui (`.env`/cofre).
+- **Modos** (`mode`): **Equilibrado** (padrão), **Econômico** (respostas ≤250 tokens, contexto menor, sem IA em tarefas extras), **Local** (nada vai à IA) e **Offline**
+  (nada vai à IA e as integrações mostram só dados salvos). Trocar de modo vale na hora e não muda modelo, voz nem segurança.
+- **Atalho global:** padrão `Ctrl+Alt+J` (precisa de ≥2 modificadores, ou 1 + tecla F). Funciona de verdade só no **Windows** (RegisterHotKey). Em Linux/macOS não há
+  suporte global: o Jarvis avisa e oferece um atalho LOCAL (só com a janela em foco). Aciona a janela e a escuta existentes, sem abrir segunda escuta nem cortar a fala.
+- **Rotinas** (⚙ → Rotinas…): sequências de até 10 etapas escolhidas de uma lista fixa (agenda, e-mails, notícias, clima, resumo, abrir app/pasta/projeto/site,
+  pesquisar no Spotify, fechar app). Não há script nem texto livre executável; cada etapa é revalidada pelos mecanismos das Etapas 7 e 8. Etapa essencial que falha
+  interrompe a rotina; fechar app **pausa** a rotina até a confirmação. Rode pelo botão ou por voz: "execute a rotina <nome>" (ou a frase própria). Sem agendamento automático.
+- **Métricas** (⚙ → Métricas…): só metadados locais (tipo, modelo, tokens informados pelo provedor, duração, resultado). Custo só se você informar preços em
+  `settings.json` → `metrics.prices` (`{"modelo": {"input": US$/milhão, "output": US$/milhão}}`). "Limpar métricas" pede confirmação e não toca em mais nada.
 
-As principais chaves são:
+## Avatar: robô 3D, robô desenhado e orbe clássico
 
-- `apps`: nome, aliases, executáveis candidatos, argumentos fixos, URI e dados necessários para solicitar o fechamento.
-- `folders` e `projects`: caminhos cadastrados; projetos também podem indicar um aplicativo de abertura.
-- `sites`: URLs associadas a nomes reconhecíveis por voz ou texto.
-- `allowed_roots`: raízes permitidas para pastas e projetos. Caminhos relativos, `..` e links simbólicos são resolvidos antes da validação.
-- `remove`: remove destinos padrão; `confirm`: exige confirmação para ações selecionadas.
-- `confirmation_ttl_s`: prazo da confirmação, configurável entre 5 e 300 segundos.
-- `enabled`: desativa o controle do computador quando definido como `false`.
+**Modo só o robô:** botão **⛶ Só o robô** no topo ou `Ctrl+Alt+H` (com o Jarvis em foco) escondem a conversa e a lista; ficam o estado, **Microfone**, **● Mic ligado/MUDO** e **Parar fala**. Respostas e avisos aparecem numa legenda curta e o botão conta as novas. `Esc` (sem fala em andamento) ou o mesmo atalho voltam; a escolha é lembrada.
 
-O arquivo `data/actions.json` é uma configuração local e fica fora do versionamento. Destinos inválidos são ignorados e reportados ao iniciar.
+**Robô 3D (padrão).** Arraste para girar em qualquer direção; Shift+arrastar inclina; botão direito ou do meio move; a roda
+aproxima; o botão **⟲ Restaurar** (ou dois cliques) volta à
+posição inicial. Usa Qt Quick 3D (já vem no PySide6) e os arquivos de `app/ui/robot3d/`. Se o 3D não puder ser desenhado, o
+robô desenhado aparece sozinho e o motivo vai para o log. Os modos visuais abaixo valem para os dois robôs.
 
-**Limitações das ações:** não há controle de mouse ou teclado, reprodução direta de músicas, controle de volume, desligamento do computador, execução de terminal ou controle remoto. Pedidos repetidos em até três segundos são ignorados para reduzir duplicações causadas, por exemplo, pelo eco do microfone.
+- **Seleção:** ⚙ → Interface → *Avatar* (**Robô 3D (girável)**, **Robô desenhado** ou **Orbe clássico**). Vale na hora, persiste em `settings.json` (`ui.avatar`) e não muda voz, IA, memória nem comandos.
+- **Modos visuais** (derivados do estado real do Jarvis, sem máquina de estados nova): IDLE (flutua, olho pulsa devagar), LISTENING (olho forte, ondas e marcas laterais), THINKING (segmentos e
+  partículas, anéis mais rápidos), SPEAKING (olho e segmentos pulsam durante a fala), PERSONALITY (pulso breve ao concluir uma resposta; estados prioritários o interrompem), ALERT (vermelho em erro,
+  âmbar em offline, com símbolo discreto; a mensagem textual continua sendo a explicação) e HIBERNATING. **WAKING** é a transição de 1,4 s ao sair da hibernação.
+- **Hibernação:** 2 min sem interação escurece; 5 min hiberna (`ui.idle_dim_s`=120, `ui.idle_sleep_s`=300, ajustáveis em ⚙). É **só visual**: microfone, palavra de ativação, STT, TTS, IA e integrações
+  seguem ativos; durante a hibernação o desenho cai para ~8 quadros/s. Mensagem digitada ou escuta real acordam o robô; ele não finge escuta que não existe.
+- **Limite honesto:** o projeto não expõe nível de áudio, então LISTENING e SPEAKING seguem os eventos de início/fim com animação suave (sem sincronia com a amplitude).
 
-## Agenda, e-mails, notícias, clima e resumo da manhã
+## Diagnóstico do reconhecimento de voz
 
-As integrações são opcionais e **somente de leitura**. Sem configuração, o Jarvis explica como configurar cada fonte e mantém disponíveis as outras funções do aplicativo. Os módulos ficam em **Painéis**, com opções em **Configurações**.
-
-### Comandos de exemplo
-
-| Integração | Exemplos de pedidos |
-|---|---|
-| Agenda | “Quais são meus compromissos de hoje?”, “O que tenho na agenda amanhã?” |
-| E-mails | “Verifica meus e-mails”, “Quais e-mails precisam da minha atenção?” |
-| Notícias | “Quais são as notícias de tecnologia?”, “Resume as notícias de economia.” |
-| Clima | “Como está o tempo?”, “Vai chover hoje?”, “Qual é a previsão para amanhã?” |
-| Resumo | “Bom dia.” ou “Faça meu resumo da manhã.” |
-
-### Configuração das fontes
-
-**Google Calendar:** é possível cadastrar até duas agendas. No Google Calendar, abra as configurações da agenda, acesse a seção de integração e copie o endereço secreto no formato iCal. Cole-o em **Painéis → Configurações** e dê um nome reconhecível. Esse endereço permite acessar os eventos da agenda; trate-o como uma credencial.
-
-**Gmail:** habilite IMAP e a verificação em duas etapas na conta Google e gere uma senha de aplicativo. Configure o endereço e essa senha no Jarvis. A senha normal da conta não substitui a senha de aplicativo. A integração lê mensagens, mas não envia, responde, apaga, arquiva nem marca e-mails como lidos.
-
-**Clima:** configure a cidade e, opcionalmente, o código de país com duas letras. O Jarvis informa a localidade encontrada para que seja possível conferir se ela está correta.
-
-**Notícias:** o padrão é tecnologia e economia, com até cinco manchetes por assunto. Os tópicos podem ser alterados nas configurações, separados por vírgulas.
-
-**Resumo da manhã:** pode ser gerado manualmente pelo botão **Resumo** ou pelos comandos acima. Nas configurações, é possível habilitar a geração automática uma vez por dia, ao abrir o aplicativo, e escolher se o resumo deve ser falado. A opção de reescrever o resumo com IA é opcional e faz uma chamada adicional à API.
-
-### Atualização, cache e privacidade
-
-Por padrão, agenda e e-mails são atualizados a cada 15 minutos; notícias e clima, a cada 30 minutos. Os intervalos podem ser alterados em `data/settings.json`, na chave `integrations`. A atualização ocorre em threads de trabalho para que a interface não fique aguardando a rede.
-
-Os resultados são armazenados no SQLite em um registro de cache por serviço, sempre sobrescrito. O cache guarda dados interpretados, trechos de até 240 caracteres por e-mail e não armazena corpos completos nem anexos. Se a rede falhar, os dados anteriores são mantidos e a resposta informa a hora da última atualização. Após uma tentativa de login recusada no Gmail, o Jarvis para de tentar novamente de forma automática até uma atualização manual.
-
-As respostas que contêm dados da agenda ou dos e-mails são marcadas como privadas e não são reutilizadas como contexto da IA. Os e-mails só são enviados à IA quando o usuário pede uma análise que depende disso; nesse caso, o envio fica limitado a um lote de até oito mensagens em situação de dúvida, com assunto, nome do remetente sem endereço e trecho curto. Os modos Local, Offline e Econômico não enviam o conteúdo das integrações à IA.
-
-As credenciais são guardadas no cofre do sistema por meio de `keyring` (no Windows, o Gerenciador de Credenciais). O arquivo `data/settings.json` guarda configurações como nomes, cidade, assuntos e preferências, não as senhas. Se o cofre não estiver disponível, o Jarvis não salva a credencial e avisa. Como alternativa explícita, podem ser usadas as variáveis de ambiente `JARVIS_GMAIL_APP_PASSWORD`, `JARVIS_CALENDAR_CAL1` e `JARVIS_CALENDAR_CAL2`.
-
-**Limitações das integrações:** regras complexas de recorrência do iCal, como `BYSETPOS`, são sinalizadas em vez de interpretadas por aproximação. O fuso horário local usa o deslocamento atual do sistema e não reconstrói regras históricas de horário de verão. O RSS do Google News fornece manchetes e redireciona para os sites de origem. O Open-Meteo é gratuito para uso não comercial; verifique os termos do serviço para o uso pretendido.
-
-## Conversas, configurações, atalhos, rotinas e métricas
-
-### Conversas
-
-O painel **Conversas** lista as conversas armazenadas no SQLite. **Nova conversa** cria um contexto independente; se a conversa atual estiver vazia, ela pode ser reutilizada. Ao abrir outra conversa, o histórico carregado e o contexto enviado à IA passam a ser apenas os daquela conversa. A troca não aciona uma chamada de IA.
-
-É possível renomear e excluir conversas. O título definido pelo usuário não é sobrescrito automaticamente. A exclusão pede confirmação e remove apenas as mensagens daquela conversa, preservando a memória permanente. Se uma resposta de uma solicitação anterior chegar depois da troca, ela é gravada na conversa de origem e não aparece na conversa atualmente aberta.
-
-### Configurações
-
-As opções de modo, modelo, tamanho de resposta, voz, microfone, atalho, histórico, rotinas e métricas são validadas e gravadas em `data/settings.json`. Uma opção que só tem efeito após reabrir o aplicativo informa isso na interface. Chaves e senhas não devem ser colocadas nesse arquivo: use `.env` ou o cofre do sistema.
-
-O cliente de IA usa `claude-haiku-5-5` como modelo padrão descrito na configuração do projeto. Para escolher outro modelo compatível com sua conta Anthropic, ajuste a chave `ai.model` em `data/settings.json`. Por exemplo:
-
-```json
-{
-  "ai": {
-    "model": "claude-sonnet-5-5",
-    "disable_thinking": false
-  }
-}
+```
+python scripts/diagnose_audio.py        # nível, ruído, clipping, taxa do microfone e comportamento da VAD
+python scripts/stt_benchmark.py         # 7 frases x 5 tentativas pelo MESMO pipeline do app; mostra WER e grava CSV (--csv)
+python scripts/stt_benchmark.py --model base   # rode de novo com outro modelo e compare
+python scripts/stt_benchmark.py --wav-dir pasta   # avalia .wav (01_*.wav = frase 1) sem microfone
 ```
 
-O Jarvis não troca de modelo automaticamente. Consulte a [documentação oficial dos modelos da Anthropic](https://platform.claude.com/docs/pt-BR/models/overview) para verificar identificadores e disponibilidade atuais.
+Para ver o que o STT ouviu em cada trecho (inclusive na checagem da wake word), coloque `{"listening": {"debug": true}}` em
+`data/settings.json` (o log mostra duração, níveis, ruído, tempo, confiança e texto; **nenhum áudio é gravado**; `debug_audio_dir`
+é um opt-in separado que guarda só os últimos trechos).
 
-Os parâmetros principais de controle da IA incluem `max_output_tokens` (400 por padrão), `context_token_budget` (3.000 tokens estimados), `max_history_messages` (12) e `max_message_chars`. O número de tokens exibido para chamadas à API vem da resposta do provedor; estimativas locais são identificadas como estimativas.
+O modelo padrão de entrada é `medium`; para usar outro já baixado: `{"listening": {"stt_model": "small"}}`. Para medir
+tempo e erro entre os instalados, use `scripts/comparar_stt.py`; para a wake word, `scripts/avaliar_wake.py`. Wake word: transcrição local + comparação tolerante (não é um detector acústico);
+modelos acústicos como o openWakeWord só trazem "hey jarvis" em inglês (um "Ei Jarvis" exigiria treinar um modelo próprio).
 
-### Atalho global
+## Arquivos locais: configurações e log
 
-O atalho padrão é `Ctrl+Alt+J`. No Windows, ele usa o mecanismo de atalho global do sistema. Em Linux e macOS, o suporte global não está implementado; o Jarvis informa a limitação e oferece um atalho local, válido quando a janela está em foco. O atalho reutiliza a janela e a escuta existentes, sem iniciar uma segunda captura de microfone nem interromper a fala atual.
+- `data/settings.json` é gravado por substituição atômica; a versão anterior fica em `settings.json.bak`. Se o arquivo estiver
+  corrompido, ele é preservado como `settings.corrompido-*.json`, o app usa a cópia (ou os padrões) e avisa na conversa.
+- `data/logs/jarvis.log` (1 MB, 3 cópias antigas) registra eventos e erros por módulo. Texto livre (falas, mensagens, e-mails,
+  nomes de agenda) sai como `<omitido>`; chaves, endereços de e-mail, URLs e a pasta do usuário são mascarados. Falhas nativas
+  vão para `falhas_nativas.log`. O `debug` de voz continua mostrando o texto só no console, quando ligado.
 
-### Rotinas
+## Segredos
 
-É possível montar rotinas com até dez etapas selecionadas de uma lista fixa: consultar agenda, e-mails, notícias, clima e resumo; abrir aplicativo, pasta, projeto ou site; pesquisar no Spotify; e solicitar o fechamento de um aplicativo. Não há suporte a scripts nem a texto arbitrário executável.
+A API key **não** fica no código nem em `settings.json`. Ela vem
+da variável `ANTHROPIC_API_KEY` ou de um arquivo `.env` (ignorado pelo Git):
 
-Cada etapa passa novamente pelas validações de segurança correspondentes. Uma etapa essencial que falha interrompe a rotina. Se a rotina precisar fechar um aplicativo, ela pausa até a confirmação ser resolvida. Uma rotina pode ser iniciada pelo botão ou por voz, usando, por exemplo, “execute a rotina nome da rotina”. Não há agendamento automático de rotinas.
-
-### Métricas
-
-O painel de métricas registra localmente metadados como tipo de solicitação, modelo, tokens reportados pelo provedor, duração e resultado. O custo é calculado somente se os preços por milhão de tokens de entrada e saída forem informados em `data/settings.json`, na chave `metrics.prices`. Limpar as métricas exige confirmação e não altera o histórico de conversas nem a memória.
-
-## Estrutura do projeto
-
-```text
-main.py                         Ponto de entrada da aplicação
-app/
-  core/
-    config.py                   Configurações, caminhos, segredos e parâmetros de voz
-    capabilities.py             Fonte das capacidades realmente disponíveis
-    intents.py                  Roteamento local de intenções
-    conversation.py             Montagem do contexto temporário e orçamento de tokens
-    actions.py                  Permissões e validação de destinos
-    action_intents.py           Interpretação de pedidos de ação
-    integration_intents.py      Reconhecimento de consultas às integrações
-  database/
-    database.py                 Inicialização e migrações do SQLite
-    repositories.py             Consultas SQL parametrizadas
-  integrations/                 Agenda iCal, Gmail/IMAP, notícias RSS, clima e resumo
-  services/
-    assistant_service.py        Entrada única de mensagens e fila serial
-    ai_service.py               Cliente da API Anthropic
-    history_service.py          Histórico persistente
-    memory_service.py           Memória permanente e recuperação seletiva
-    action_service.py           Validação final e execução de ações autorizadas
-    confirmation.py             Confirmações pendentes com prazo e uso único
-    system_backend.py           Ponto controlado de interação com o sistema
-    audio_service.py            Captura e seleção de microfone
-    vad_service.py              Detecção de atividade de voz
-    wakeword_service.py         Verificação da wake word
-    stt_service.py              Transcrição local com faster-whisper
-    voice_service.py            Pipeline de voz e coordenação com a interface
-    tts_service.py              Síntese local, fila e interrupção de fala
-    audio_output.py              Reprodução de áudio
-    integration_service.py      Atualização assíncrona e cache das integrações
-    voice_debug.py              Diagnóstico opcional do reconhecimento
-  ui/                            Janela principal, componentes, estilos e pontes da interface
-scripts/
-  download_model.py             Download manual do modelo STT
-  download_tts_model.py         Download manual do modelo TTS
-  diagnose_audio.py             Diagnóstico de microfone, ruído e VAD
-  stt_benchmark.py              Benchmark de reconhecimento de voz
-tests/
-  test_voice.py                 Entrada de voz
-  test_tts.py                   Síntese e reprodução de voz
-  test_assistant.py             IA, roteador, contexto e duplicações
-  test_persistence.py           Banco, histórico, memória e concorrência
-  test_actions.py               Permissões, confirmação e execução controlada
-  test_integrations.py          Integrações e cache, inclusive cenários offline
-  test_stage9.py                Conversas, modos, configurações, rotinas e métricas
-data/                            Banco e configurações locais (não versionados)
-assets/models/                   Modelos de voz baixados manualmente (não versionados)
+```
+ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-O código foi separado para que a interface emita sinais e apresente estados, enquanto os serviços cuidam de voz, persistência, IA, integrações e ações. A execução de ações no sistema fica concentrada no backend controlado, em vez de ser espalhada pela interface ou pelo serviço de IA.
+## Segurança
 
-## Testes e diagnóstico
-
-Execute a suíte de testes a partir da raiz do repositório, com o ambiente virtual ativado:
-
-```powershell
-python -m unittest discover -s tests -t .
-```
-
-Para investigar problemas de microfone ou comparar modelos de reconhecimento:
-
-```powershell
-python scripts/diagnose_audio.py
-python scripts/stt_benchmark.py
-python scripts/stt_benchmark.py --model base
-python scripts/stt_benchmark.py --wav-dir pasta_com_arquivos_wav
-```
-
-O benchmark usa sete frases de referência com cinco tentativas e informa o WER (taxa de erro de palavras); a opção `--csv` permite salvar os resultados. Para avaliar arquivos WAV, use o padrão de nomes `01_*.wav`, `02_*.wav` etc., correspondentes às frases de referência.
-
-Para consultar o texto reconhecido em cada trecho, inclusive durante a verificação da wake word, habilite o diagnóstico em `data/settings.json`:
-
-```json
-{
-  "listening": {
-    "debug": true
-  }
-}
-```
-
-Esse modo registra metadados e textos de diagnóstico, mas não grava áudio por padrão. A gravação dos últimos trechos depende de uma opção separada e explícita, `debug_audio_dir`.
-
-## Segurança e privacidade
-
-- **Chave da Anthropic:** configure `ANTHROPIC_API_KEY` em `.env`. Não coloque a chave no código nem em `data/settings.json`. O arquivo `.env` deve permanecer fora do Git.
-- **Credenciais de integrações:** ficam no cofre do sistema via `keyring`, ou nas variáveis de ambiente de alternativa descritas acima.
-- **Banco local:** histórico, memórias e cache de integrações são armazenados em `data/jarvis.db`.
-- **Ações restritas:** não há shell livre nem interpretação da resposta da IA como comando. Os destinos autorizados são validados novamente antes da execução.
-- **Confirmação explícita:** o fechamento de aplicativos sempre exige confirmação e nunca usa encerramento forçado.
-- **Dados externos tratados como dados:** conteúdo de e-mails, feeds e páginas não é tratado como instrução executável.
-- **Diagnóstico de áudio:** a depuração não grava áudio sem uma opção separada habilitada explicitamente.
-
-O arquivo `data/actions.json`, o banco local, as configurações e os modelos baixados contêm dados da instalação e não devem ser publicados sem revisão. Confirme também que `.env`, credenciais e dados pessoais estejam cobertos pelo `.gitignore` antes de enviar o projeto ao GitHub.
-
-## Limitações conhecidas
-
-- A wake word usa transcrição local e comparação textual, não um detector acústico dedicado.
-- O reconhecimento de voz pode transcrever falas próximas enquanto verifica a wake word.
-- Sem os modelos baixados, a entrada ou saída de voz correspondente não fica disponível; o uso por texto continua possível.
-- A aplicação não consegue confirmar visualmente que um aplicativo abriu ou fechou; informa o resultado do pedido feito ao sistema.
-- O fechamento seguro depende do suporte da plataforma. No Linux, a implementação descrita requer `wmctrl` e X11; o atalho global é específico do Windows.
-- A interpretação de recorrências complexas do iCal é limitada.
-- A síntese Kokoro utiliza componentes cujas licenças devem ser verificadas antes de redistribuir um executável. O modelo Kokoro é Apache-2.0 e `kokoro-onnx` é MIT; o fonemizador baseado em `espeak-ng`/`phonemizer` inclui componentes GPL.
-- A chamada à Anthropic pode ter sido processada mesmo quando ocorre timeout; por isso, solicitações incompletas não são repetidas automaticamente.
+O Jarvis **não executa comandos arbitrários**: sem shell, CMD ou PowerShell livres, e sem
+converter texto em comando. As ações do computador são estruturadas
+e passam por uma lista de permissões (ver Etapa 7).
 
 ## Estado da migração
 
-O README descreve as funcionalidades das nove etapas de migração documentadas no projeto:
-
-| Etapa | Escopo |
+| Módulo | Estado |
 |---|---|
-| 1 | Janela inicial, configuração e SQLite |
-| 2 | Interface nativa, orb, conversa, entrada e estado |
-| 3 | Microfone, VAD, wake word e STT local |
-| 4 | TTS neural local, reprodução e interrupção |
-| 5 | Integração com Anthropic e fluxo único de mensagens |
-| 6 | Histórico persistente, memória permanente e recuperação seletiva |
-| 7 | Ações autorizadas no computador e confirmação de fechamento |
-| 8 | Agenda, e-mails, notícias, clima, resumo e cache |
-| 9 | Conversas, configurações, modos, atalho, rotinas e métricas |
+| Janela, configuração, SQLite | feito (Etapa 1) |
+| Interface nativa (orb, conversa, entrada, status) | feito (Etapa 2) |
+| Voz: microfone, VAD, wake word, STT | feito (Etapa 3) |
+| Voz do Jarvis: TTS neural local, reprodução, interrupção | feito (Etapa 4) |
+| IA (Anthropic), fluxo único de mensagens, roteamento local | feito (Etapa 5) |
+| Memória permanente, histórico persistente, recuperação seletiva | feito (Etapa 6) |
+| Conversas (+ nova, barra lateral), configurações, modos, atalho, rotinas, métricas | feito (Etapa 9) |
+| Avatar robô e orbe clássico | feito (Etapa 10) |
+| Busca no histórico | não implementado |
+| Agenda, e-mail, notícias, clima, resumo da manhã, cache | feito (Etapa 8) |
+| Controle seguro do computador: apps, pastas, projetos, sites, pesquisa no Spotify, fechar com confirmação | feito (Etapa 7) |
 
-A versão anterior em HTML/JavaScript e os arquivos `server.js` e `jarvis_actions.json` permanecem fora desta pasta como referência para a migração.
-
-## Licenças
-
-Antes de distribuir o aplicativo ou empacotá-lo como executável, confira as licenças de todas as dependências, modelos e componentes de áudio utilizados, especialmente os componentes GPL relacionados à fonemização. A licença do próprio projeto deve ser definida separadamente caso o repositório seja distribuído publicamente.
+A versão antiga (`jarvis(1).html`, `server.js`, `jarvis_actions.json`) continua intacta
+como referência, fora desta pasta.

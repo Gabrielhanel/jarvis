@@ -1,16 +1,17 @@
 """Baixa UMA vez o modelo de voz (Whisper convertido para CTranslate2) para assets/models/.
 
-Uso:  python scripts/download_model.py [tiny|base|small|medium]     (padrão: small)
+Uso:  python scripts/download_model.py [tiny|base|small|medium]     (padrão: medium, o que o app carrega)
 O Jarvis nunca baixa modelos sozinho; depois do download ele funciona sem internet.
 """
 import sys
 from pathlib import Path
 
 SIZES = ("tiny", "base", "small", "medium")
+DEFAULT_SIZE = "medium"  # o mesmo de VoiceConfig.stt_model (há um teste que confere)
 
 
 def main(argv: list[str]) -> int:
-    size = argv[1] if len(argv) > 1 else "small"
+    size = argv[1] if len(argv) > 1 else DEFAULT_SIZE
     if size not in SIZES:
         print(f"Tamanho inválido: {size}. Use um de {', '.join(SIZES)}.")
         return 2

@@ -24,16 +24,6 @@ class Capability(Enum):
     MEMORY = "memória permanente"
 
 
-PLANNED = {
-    Capability.OPEN_APPS: "etapa de controle do computador", Capability.CLOSE_APPS: "etapa de controle do computador",
-    Capability.MEDIA_CONTROL: "etapa de controle do computador", Capability.SYSTEM_CONTROL: "etapa de controle do computador",
-    Capability.OPEN_PLACES: "etapa de controle do computador", Capability.SPOTIFY_SEARCH: "etapa de controle do computador",
-    Capability.WEATHER: "etapa de serviços externos", Capability.CALENDAR: "etapa de serviços externos",
-    Capability.EMAIL: "etapa de serviços externos", Capability.NEWS: "etapa de serviços externos",
-    Capability.WEB_SEARCH: "etapa de serviços externos", Capability.MEMORY: "etapa de memória",
-}
-
-
 class CapabilityRegistry:
     def __init__(self) -> None:
         # Só o que existe de fato. Voz, TTS e IA são atualizados em tempo de execução pelos serviços reais.

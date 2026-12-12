@@ -10,7 +10,7 @@ import unicodedata
 from dataclasses import dataclass
 from enum import Enum, auto
 
-from app.core.capabilities import PLANNED, Capability, CapabilityRegistry
+from app.core.capabilities import Capability, CapabilityRegistry
 from app.core.textutil import fold_with_map
 
 
@@ -92,17 +92,14 @@ def local_reply(intent: LocalIntent, registry: CapabilityRegistry) -> str:
     cap = intent.capability
     if intent.kind is IntentKind.CAPABILITIES_LIST:
         return (f"Hoje eu consigo: {', '.join(registry.available())}. "
-                f"Ainda não consigo: {', '.join(registry.unavailable())}. Esses recursos virão nas próximas etapas.")
+                f"Ainda não consigo: {', '.join(registry.unavailable())}.")
     if registry.is_available(cap):  # só acontece quando a capacidade existir de verdade
         return "Sim, esse recurso está disponível."
-    planned = PLANNED.get(cap, "uma etapa futura")
     if intent.kind is IntentKind.ACTION_UNAVAILABLE:
-        return (f"Ainda não consigo {_ACTION_REPLY[cap]} diretamente. Esse recurso será implementado na {planned}. "
-                "Não executei nenhuma ação.")
+        return f"Não consigo {_ACTION_REPLY[cap]}: esse recurso não está disponível. Não executei nenhuma ação."
     if intent.kind is IntentKind.CAPABILITY_QUESTION:
-        return f"Ainda não. Eu ainda não consigo {_ACTION_REPLY[cap]}; isso virá na {planned}."
-    return (f"Ainda não tenho acesso a {cap.value} atualizada, então não vou inventar uma resposta. "
-            f"Essa integração será adicionada na {planned}.")
+        return f"Não. Não consigo {_ACTION_REPLY[cap]}: esse recurso não está disponível."
+    return f"Não tenho acesso a {cap.value} atualizada, então não vou inventar uma resposta."
 
 
 # --- Comandos locais de memória (Etapa 6) -------------------------------------------------------------------------
